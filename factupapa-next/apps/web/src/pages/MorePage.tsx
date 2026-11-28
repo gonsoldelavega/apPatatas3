@@ -1,6 +1,7 @@
 import {
   BriefcaseBusiness,
   Building2,
+  Calculator,
   ChevronRight,
   ClipboardList,
   ListChecks,
@@ -201,6 +202,11 @@ export function MorePage() {
             <UsersRound aria-hidden="true" />
             <strong>Socios</strong>
             <small>Quién puede entrar</small>
+          </Link>
+          <Link to="/calculadora">
+            <Calculator aria-hidden="true" />
+            <strong>Calculadora</strong>
+            <small>Costes y margen por pedido</small>
           </Link>
           <Link to="/exportar">
             <FileDown aria-hidden="true" />

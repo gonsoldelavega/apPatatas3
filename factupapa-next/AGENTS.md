@@ -178,3 +178,13 @@ Pantalla `/documentos` (solo maestro): lista todo lo que hay en la carpeta de ge
 - Para ver el estado real de producción sin acceso al servidor: commit con `[diagnose-registry-sync]` (script de solo lectura `scripts/diagnose-registry-sync.sh`, salida en el log del job de GitHub Actions).
 - El `.env` privado se lee con `source`: `upsert_private_environment_value` guarda los valores ENTRE COMILLAS. Sin ellas, un valor con `&` (la URL del Registro Maestro lleva `&gid=`) se perdía en silencio y la app arrancaba sin la variable. Hay un test (`apps/api/test/deploy-env.test.ts`).
 - `registry_sync_targets()` devuelve TODAS las empresas con propietario: el Registro Maestro se importa en cada una de ellas (hoy hay dos en staging). Al leer el diagnóstico, filtrar siempre por `company_id`: una misma factura aparece una vez por empresa y NO es un duplicado. La importación toma además un bloqueo por empresa para que dos pasadas a la vez no se pisen.
+
+## Calculadora de costes (`/calculadora`)
+
+Pantalla solo del usuario maestro, enlazada desde Otros > Herramientas (no está en la pantalla principal). Sirve para presupuestar un pedido: kilos/semana, precio, costes marcables (patata con merma, bolsa, caja, luz y agua, etiquetas, transporte y filas propias), coste por kilo y por bolsa, ganancia por semana y mes con reparto entre socios, tabla «si cambias el precio» y precio para un margen por kilo buscado.
+
+- Lógica pura en `apps/web/src/calculator/cost-calc.ts` (tests en `test/cost-calc.test.ts`); la pantalla en `pages/CostCalculatorPage.tsx`.
+- El transporte es una opción más: desmarcado = recogen ellos; marcado = «Reparto en mi zona» (€/kg) o «Viaje con coste» (vehículo propio: consumo, km de ida, combustible, desgaste, peajes, horas; o transportista: €/viaje; viajes por semana y clientes que comparten).
+- Los valores iniciales son los del Excel de márgenes (patata 0,52 €/kg, merma 15 %, bolsa 0,1045 €...). Los consumos por tipo de vehículo y el precio del combustible son orientativos: el usuario pone los reales.
+- Todo se guarda en `localStorage` de ESTE dispositivo (`factupapa-cost-calculator`, `...-saved`); no hay API ni tablas. Si se quiere compartir entre dispositivos o traer costes reales de compras y ventas, es una fase posterior (migración aditiva + endpoint).
+- Cifras sin IVA y sin costes fijos ni IRPF: es margen bruto por pedido.
