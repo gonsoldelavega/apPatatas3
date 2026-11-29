@@ -44,6 +44,8 @@ export interface CustomLine {
 
 export interface CalcState {
   kg: number;
+  /** Cómo se mide el pedido en pantalla: kilos o bolsas (internamente siempre son kilos). */
+  qtyUnit: "kg" | "bag";
   price: number;
   targetMargin: number;
   bagKg: number;
@@ -64,6 +66,7 @@ export interface CalcState {
 
 export const DEFAULT_STATE: CalcState = {
   kg: 200,
+  qtyUnit: "kg",
   price: 1.45,
   targetMargin: 0.3,
   bagKg: 2.5,
@@ -237,6 +240,7 @@ export function normalizeState(raw: unknown): CalcState {
   if (input.enabled && typeof input.enabled === "object")
     for (const key of Object.keys(base.enabled) as BuiltinKey[])
       if (typeof input.enabled[key] === "boolean") base.enabled[key] = input.enabled[key];
+  if (input.qtyUnit === "kg" || input.qtyUnit === "bag") base.qtyUnit = input.qtyUnit;
   if (input.transportMode === "zone" || input.transportMode === "trip") base.transportMode = input.transportMode;
   if (input.trip && typeof input.trip === "object") {
     const trip = input.trip as Partial<TripInput>;

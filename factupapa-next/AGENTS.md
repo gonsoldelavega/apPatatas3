@@ -181,7 +181,7 @@ Pantalla `/documentos` (solo maestro): lista todo lo que hay en la carpeta de ge
 
 ## Calculadora de costes (`/calculadora`)
 
-Pantalla solo del usuario maestro, enlazada desde Otros > Herramientas (no está en la pantalla principal). Sirve para presupuestar un pedido: kilos/semana, precio, costes marcables (patata con merma, bolsa, caja, luz y agua, etiquetas, transporte y filas propias), coste por kilo y por bolsa, ganancia por semana y mes con reparto entre socios, tabla «si cambias el precio» y precio para un margen por kilo buscado.
+Pantalla compartida (maestro y socios; es solo cliente, sin API), enlazada desde Otros > Herramientas y desde «Más» de los socios (no está en la pantalla principal). Los kilos suben de `kg por bolsa` en `kg por bolsa` (2,5) y el pedido se puede medir en kilos o en bolsas (`qtyUnit`). Sirve para presupuestar un pedido: kilos/semana, precio, costes marcables (patata con merma, bolsa, caja, luz y agua, etiquetas, transporte y filas propias), coste por kilo y por bolsa, ganancia por semana y mes con reparto entre socios, tabla «si cambias el precio» y precio para un margen por kilo buscado.
 
 - Lógica pura en `apps/web/src/calculator/cost-calc.ts` (tests en `test/cost-calc.test.ts`); la pantalla en `pages/CostCalculatorPage.tsx`.
 - El transporte es una opción más: desmarcado = recogen ellos; marcado = «Reparto en mi zona» (€/kg) o «Viaje con coste» (vehículo propio: consumo, km de ida, combustible, desgaste, peajes, horas; o transportista: €/viaje; viajes por semana y clientes que comparten).

@@ -115,10 +115,29 @@ export function CostCalculatorPage() {
 
       <section className="calc-card" aria-labelledby="calc-ask">
         <h2 id="calc-ask">1 · ¿Qué te piden?</h2>
-        <NumberStepper label="Kilos por semana" unit="kg" value={state.kg} step={10} slider={{ min: 0, max: 1500 }} onChange={(kg) => patch({ kg })} />
+        <div className="calc-segment" role="group" aria-label="Medir el pedido en">
+          <button type="button" aria-pressed={state.qtyUnit === "kg"} onClick={() => patch({ qtyUnit: "kg" })}>
+            Kilos
+          </button>
+          <button type="button" aria-pressed={state.qtyUnit === "bag"} onClick={() => patch({ qtyUnit: "bag" })}>
+            Bolsas
+          </button>
+        </div>
+        {state.qtyUnit === "bag" ? (
+          <NumberStepper
+            label="Bolsas por semana"
+            unit="bolsas"
+            value={q.bagsWeek}
+            step={1}
+            slider={{ min: 0, max: 600 }}
+            onChange={(bags) => patch({ kg: Math.round(bags * state.bagKg * 10_000) / 10_000 })}
+          />
+        ) : (
+          <NumberStepper label="Kilos por semana" unit="kg" value={state.kg} step={state.bagKg} slider={{ min: 0, max: 1500 }} onChange={(kg) => patch({ kg })} />
+        )}
         <NumberStepper label="Precio de venta" unit="€/kg" value={state.price} step={0.01} slider={{ min: 0.8, max: 2.5 }} onChange={(price) => patch({ price })} />
         <p className="calc-note">
-          {number.format(q.bagsWeek)} bolsas de {number.format(state.bagKg)} kg a la semana · {number.format(q.kgMonth)} kg al mes
+          {number.format(q.bagsWeek)} bolsas de {number.format(state.bagKg)} kg = {number.format(state.kg)} kg a la semana · {number.format(q.kgMonth)} kg al mes
         </p>
       </section>
 

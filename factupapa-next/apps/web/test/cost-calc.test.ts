@@ -99,5 +99,7 @@ describe("calculadora de costes", () => {
     expect(ok.trip.km).toBe(190);
     expect(ok.trip.vehicle).toBe("frigo");
     expect(ok.custom).toHaveLength(1);
+    expect(normalizeState({ qtyUnit: "bag" }).qtyUnit).toBe("bag");
+    expect(normalizeState({ qtyUnit: "xx" }).qtyUnit).toBe("kg");
   });
 });

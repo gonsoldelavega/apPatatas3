@@ -169,6 +169,7 @@ export function App() {
             <Route path="tareas" element={<TasksPage />} />
             <Route path="notas" element={<NotesPage />} />
             <Route path="cuentas" element={<LedgerPage />} />
+            <Route path="calculadora" element={<CostCalculatorPage />} />
             <Route path="mas" element={<MoreRoute />} />
             {/* Los socios pueden consultar y dar de alta clientes, proveedores y productos (no editarlos). */}
             <Route path="catalogo" element={<CatalogPage />}>
@@ -193,7 +194,6 @@ export function App() {
               <Route path="socios" element={<TeamPage />} />
               <Route path="gestoria" element={<GestoriaPage />} />
               <Route path="documentos" element={<DocumentsPage />} />
-              <Route path="calculadora" element={<CostCalculatorPage />} />
               <Route path="ajustes/empresa" element={<CompanyProfilePage />} />
               <Route path="ajustes/ventas" element={<SalesSettingsPage />} />
               <Route path="ajustes/seguridad" element={<AccountSecurityPage />} />

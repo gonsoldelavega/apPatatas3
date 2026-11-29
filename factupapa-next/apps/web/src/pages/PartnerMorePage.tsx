@@ -1,4 +1,4 @@
-import { Package, Truck, UsersRound, ListChecks, LogOut, NotebookPen } from "lucide-react";
+import { Calculator, Package, Truck, UsersRound, ListChecks, LogOut, NotebookPen } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../auth/AuthProvider";
 import { Button } from "../ui/Button";
@@ -42,6 +42,11 @@ export function PartnerMorePage() {
             <NotebookPen aria-hidden="true" />
             <strong>Notas</strong>
             <small>Info de cada bar</small>
+          </Link>
+          <Link to="/calculadora">
+            <Calculator aria-hidden="true" />
+            <strong>Calculadora</strong>
+            <small>Costes y margen por pedido</small>
           </Link>
         </div>
       </section>
