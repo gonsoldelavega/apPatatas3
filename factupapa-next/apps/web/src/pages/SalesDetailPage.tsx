@@ -364,6 +364,20 @@ export function SalesDetailPage() {
           </span>
         </div>
       </header>
+      {!invoice && item.status === "invoiced" && (item as DeliveryNote).invoice ? (
+        <Link className="detail-link-card" to={`/ventas/facturas/${(item as DeliveryNote).invoice!.id}`}>
+          <ReceiptText aria-hidden="true" />
+          <span>
+            <strong>
+              Incluido en la factura{" "}
+              {(item as DeliveryNote).invoice!.number
+                ? formatDocumentNumber((item as DeliveryNote).invoice!.series, (item as DeliveryNote).invoice!.number)
+                : "(borrador, sin número)"}
+            </strong>
+            <small>{statusLabel((item as DeliveryNote).invoice!.status, true)} · toca para abrirla</small>
+          </span>
+        </Link>
+      ) : null}
       <section className="detail-card">
         {invoiceItem && (
           <div className="invoice-facts">

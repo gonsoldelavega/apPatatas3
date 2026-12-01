@@ -2,6 +2,7 @@ import type { PoolClient, QueryResultRow } from "pg";
 import type {
   DeliveryLine,
   DeliveryNote,
+  DeliveryNoteInvoiceRef,
   DeliveryCreate,
   DeliveryPatch,
 } from "./types.js";
@@ -22,7 +23,13 @@ export class DeliveryNoteRepository {
       `select ${lineProjection} from delivery_note_lines where delivery_note_id=$1 order by position,id`,
       [id],
     );
-    return { ...note.rows[0], lines: lines.rows };
+    const invoice = await client.query<DeliveryNoteInvoiceRef & QueryResultRow>(
+      `select i.id, i.series, i.number, i.status
+         from invoice_delivery_notes idn join invoices i on i.id=idn.invoice_id
+        where idn.delivery_note_id=$1 order by i.created_at desc limit 1`,
+      [id],
+    );
+    return { ...note.rows[0], lines: lines.rows, invoice: invoice.rows[0] ?? null };
   }
   async create(
     client: PoolClient,

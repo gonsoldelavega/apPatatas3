@@ -204,3 +204,6 @@ El bloque EMISOR de cada PDF sigue mostrando el nombre y el NIF del perfil de la
 
 «Convertir en factura» en un albarán abre `sales/ConvertNotesDialog.tsx`: lista los albaranes emitidos y sin facturar del mismo cliente, marca por defecto los de la misma semana (lunes a domingo, aunque cruce de mes; `sales/convert-helpers.ts`) y crea UNA factura en borrador con todos los elegidos (`POST /invoices/from-delivery-notes`, que ya admitía varios). En la lista de albaranes también se pueden marcar varios («Facturar»); ya no se exige que sean del mismo mes, solo del mismo cliente.
 Las líneas de la factura salen ordenadas por fecha del albarán, número y posición (antes, por el id interno del albarán). El período de la factura va del primer al último albarán y las fechas de entrega quedan registradas.
+
+## Encontrar facturas en borrador
+La lista de facturas (`GET /invoices`) pone los borradores primero (antes, al no tener número, quedaban los últimos y con más de 100 facturas ni salían) y hay un filtro rápido «Borradores». El detalle de un albarán facturado (`GET /delivery-notes/:id`, campo `invoice`) enlaza a su factura, también si es borrador. Para soltar un albarán de un borrador: abrir el borrador y «Borrar borrador» (los albaranes vuelven a «Emitido»).

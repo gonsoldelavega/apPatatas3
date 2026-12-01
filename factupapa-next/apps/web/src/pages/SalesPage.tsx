@@ -311,17 +311,29 @@ export function SalesPage() {
             ["unpaid", "Pendientes"],
             ["paid", "Pagadas"],
             ["partial", "Parciales"],
-          ].map(([value, label]) => (
+            ["draft", "Borradores"],
+          ].map(([value, label]) => {
+            const active = value === "draft" ? status === "draft" : status !== "draft" && paymentStatus === value;
+            return (
             <button
               type="button"
               key={value || "all"}
-              className={paymentStatus === value ? "active" : ""}
-              aria-pressed={paymentStatus === value}
-              onClick={() => setPaymentStatus(value)}
+              className={active ? "active" : ""}
+              aria-pressed={active}
+              onClick={() => {
+                if (value === "draft") {
+                  setStatus("draft");
+                  setPaymentStatus("");
+                } else {
+                  if (status === "draft") setStatus("");
+                  setPaymentStatus(value);
+                }
+              }}
             >
               {label}
             </button>
-          ))}
+            );
+          })}
         </div>
       )}
 

@@ -1462,4 +1462,8 @@ test("una factura semanal agrupa varios albaranes, aunque la semana cruce de mes
   assert.deepEqual(invoice?.lines.map((line) => line.deliveryDate), dates);
   assert.equal(invoice?.deliveryNoteIds.length, 3);
   for (const note of issued) assert.equal((await delivery.get(identity, note.id)).status, "invoiced");
+  // Cada albarán facturado dice en qué factura (aunque sea borrador) está, para poder encontrarla.
+  const linked = await delivery.get(identity, issued[1]!.id);
+  assert.equal(linked.invoice?.id, invoice!.id);
+  assert.equal(linked.invoice?.status, "draft");
 });

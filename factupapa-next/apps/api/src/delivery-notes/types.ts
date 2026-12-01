@@ -13,8 +13,17 @@ export interface DeliveryLine {
   lineTotal: string;
   position: number;
 }
+/** Factura en la que se incluyó un albarán (si ya se facturó). */
+export interface DeliveryNoteInvoiceRef {
+  id: string;
+  series: string;
+  number: number | null;
+  status: "draft" | "issued" | "cancelled";
+}
 export interface DeliveryNote {
   id: string;
+  /** Solo en el detalle de un albarán facturado. */
+  invoice?: DeliveryNoteInvoiceRef | null;
   contactId: string;
   number: number | null;
   series: string;
