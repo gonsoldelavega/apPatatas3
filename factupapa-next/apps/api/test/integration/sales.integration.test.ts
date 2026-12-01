@@ -1441,3 +1441,25 @@ test("también se borra un borrador (liberando su número reservado) y una factu
   assert.equal(cancelledResult.number, issued.number);
   assert.equal((await invoices.numberPreview(identity, input)).number, issued.number);
 });
+
+test("una factura semanal agrupa varios albaranes, aunque la semana cruce de mes", async () => {
+  const dates = ["2026-09-29", "2026-10-01", "2026-10-02"];
+  const issued = [];
+  for (const issueDate of dates) {
+    const note = await delivery.create(identity, { contactId: customerId, series: "SEMANAL", issueDate });
+    await delivery.addLine(identity, note!.id, { productId, quantity: "2" });
+    issued.push((await delivery.issue(identity, note!.id))!);
+  }
+  const invoice = await invoices.fromDeliveryNotes(identity, {
+    deliveryNoteIds: issued.map((note) => note.id),
+    series: "F",
+    issueDate: "2026-10-03",
+  });
+  assert.equal(invoice?.lines.length, 3);
+  assert.equal(invoice?.operationStartDate, "2026-09-29");
+  assert.equal(invoice?.operationEndDate, "2026-10-02");
+  assert.deepEqual(invoice?.deliveryDates, dates);
+  assert.deepEqual(invoice?.lines.map((line) => line.deliveryDate), dates);
+  assert.equal(invoice?.deliveryNoteIds.length, 3);
+  for (const note of issued) assert.equal((await delivery.get(identity, note.id)).status, "invoiced");
+});

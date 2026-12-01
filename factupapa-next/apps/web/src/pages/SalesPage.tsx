@@ -215,12 +215,10 @@ export function SalesPage() {
     const contact = contacts.data?.items.find((candidate) => candidate.id === contactId);
     return contact ? contact.tradeName || contact.legalName : "";
   };
-  const monthOf = (note: DeliveryNote) => note.issueDate.slice(0, 7);
   const selectedNotes = (notes.data?.items ?? []).filter((note) =>
     selected.includes(note.id),
   );
   const selectionClient = selectedNotes[0]?.contactId;
-  const selectionMonth = selectedNotes[0] ? monthOf(selectedNotes[0]) : undefined;
   const selectionTotal = selectedNotes.reduce((sum, note) => sum + Number(note.subtotal), 0);
   const toggleNote = (note: DeliveryNote) =>
     setSelected((current) =>
@@ -473,7 +471,7 @@ export function SalesPage() {
               selectable &&
               !!selectionClient &&
               !selected.includes(note.id) &&
-              (note.contactId !== selectionClient || monthOf(note) !== selectionMonth);
+              note.contactId !== selectionClient;
             const noteBusy =
               noteQuickAction.isPending && noteQuickAction.variables?.note.id === note.id;
             return (
@@ -481,7 +479,7 @@ export function SalesPage() {
                 {card}
                 <div className="invoice-card-actions" aria-label={`Acciones de ${formatDocumentNumber(note.series, note.number)}`}>
                   {selectable && (
-                    <label className="note-select" title={blocked ? "Sólo del mismo cliente y mes" : "Seleccionar para facturar"}>
+                    <label className="note-select" title={blocked ? "Sólo albaranes del mismo cliente" : "Seleccionar para facturar"}>
                       <input
                         type="checkbox"
                         checked={selected.includes(note.id)}

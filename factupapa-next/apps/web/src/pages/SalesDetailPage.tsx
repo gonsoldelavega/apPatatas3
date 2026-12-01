@@ -26,7 +26,7 @@ import {
 } from "../api/services";
 import { ApiError } from "../api/client";
 import { Button } from "../ui/Button";
-import type { Invoice } from "../api/types";
+import type { DeliveryNote, Invoice } from "../api/types";
 import { EmptyState } from "../ui/EmptyState";
 import { LoadingScreen } from "../ui/LoadingScreen";
 import { Field } from "../ui/Field";
@@ -45,6 +45,7 @@ import { bagLabel } from "../utils/packaging";
 import { PaymentReminderButton } from "../invoices/PaymentReminderButton";
 import { askConfirm, showNotice } from "../ui/dialogs";
 import { BagDetailToggle } from "../sales/BagDetailToggle";
+import { ConvertNotesDialog } from "../sales/ConvertNotesDialog";
 
 const statusLabel = (status: string, invoice: boolean) =>
   ({
@@ -329,19 +330,7 @@ export function SalesDetailPage() {
       } as Record<string, string>)[code] ?? "No se pudo enviar la factura.");
     },
   });
-  const convert = useMutation({
-    mutationFn: () =>
-      invoicesApi.fromDeliveryNotes({
-        deliveryNoteIds: [id],
-        series: annualInvoiceSeries(
-          preferences.data?.numberingMode === "live"
-            ? preferences.data.invoicePrefix
-            : "TEST",
-        ),
-        issueDate: todayLocal(),
-      }),
-    onSuccess: (created) => navigate(`/ventas/facturas/${created.id}`),
-  });
+  const [convertOpen, setConvertOpen] = useState(false);
   if (documentQuery.isLoading) return <LoadingScreen />;
   if (!documentQuery.data)
     return (
@@ -998,14 +987,22 @@ export function SalesDetailPage() {
             <Button
               variant="secondary"
               icon={<ReceiptText />}
-              busy={convert.isPending}
-              onClick={async () => {
-                if (await askConfirm("Se creará una factura en borrador. ¿Continuar?")) convert.mutate();
-              }}
+              onClick={() => setConvertOpen(true)}
             >
               Convertir en factura
             </Button>
           )}
+          {!invoice && convertOpen && documentQuery.data ? (
+            <ConvertNotesDialog
+              note={documentQuery.data as DeliveryNote}
+              series={annualInvoiceSeries(
+                preferences.data?.numberingMode === "live" ? preferences.data.invoicePrefix : "TEST",
+              )}
+              issueDate={todayLocal()}
+              onClose={() => setConvertOpen(false)}
+              onCreated={(created) => navigate(`/ventas/facturas/${created.id}`)}
+            />
+          ) : null}
         </>
       )}
     </div>

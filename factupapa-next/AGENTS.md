@@ -199,3 +199,8 @@ Para ver pantallas sin iniciar sesión: `VITE_DEMO=1 npx vite` (datos ficticios)
 
 La cabecera de los PDF (`drawBrand` en `apps/api/src/invoices/pdf.ts`, la usan facturas y albaranes) lleva el logo de Origen Patatas (PNG embebido en `invoices/brand-logo.ts`) y el nombre comercial «Origen Patatas». Se cambió el logo antiguo de Gonsol de la Vega.
 El bloque EMISOR de cada PDF sigue mostrando el nombre y el NIF del perfil de la empresa (Ajustes > Empresa): son los datos fiscales y una factura debe llevar la razón social o nombre del emisor. Para facturar con otro nombre legal hay que cambiarlo en el perfil, y conviene confirmarlo antes con la gestoría.
+
+## Convertir albaranes en factura (agrupar)
+
+«Convertir en factura» en un albarán abre `sales/ConvertNotesDialog.tsx`: lista los albaranes emitidos y sin facturar del mismo cliente, marca por defecto los de la misma semana (lunes a domingo, aunque cruce de mes; `sales/convert-helpers.ts`) y crea UNA factura en borrador con todos los elegidos (`POST /invoices/from-delivery-notes`, que ya admitía varios). En la lista de albaranes también se pueden marcar varios («Facturar»); ya no se exige que sean del mismo mes, solo del mismo cliente.
+Las líneas de la factura salen ordenadas por fecha del albarán, número y posición (antes, por el id interno del albarán). El período de la factura va del primer al último albarán y las fechas de entrega quedan registradas.

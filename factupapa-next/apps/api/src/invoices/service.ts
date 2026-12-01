@@ -578,7 +578,7 @@ export class InvoiceService {
       await c.query(
         `insert into invoice_lines(company_id,invoice_id,product_id,description,quantity,unit,unit_price,tax_rate,discount_rate,line_subtotal,line_tax,line_total,position,delivery_date)
          select l.company_id,$1,l.product_id,l.description,l.quantity,l.unit,l.unit_price,l.tax_rate,0,l.line_subtotal,l.line_tax,l.line_total,
-           row_number() over(order by l.delivery_note_id,l.position),d.issue_date
+           row_number() over(order by d.issue_date,d.number nulls last,d.id,l.position),d.issue_date
          from delivery_note_lines l join delivery_notes d on d.id=l.delivery_note_id
          where l.delivery_note_id=any($2::uuid[])`,
         [invoice.id, input.deliveryNoteIds],

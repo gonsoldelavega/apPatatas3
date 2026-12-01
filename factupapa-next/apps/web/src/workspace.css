@@ -800,3 +800,17 @@
 .bag-detail-toggle small {
   color: var(--muted, #64748b);
 }
+
+/* Convertir albaranes en factura: lista con casillas */
+.convert-sheet { display: grid; gap: 12px; max-height: min(92vh, 760px); overflow-y: auto; }
+.convert-sheet__hint { margin: 0; color: var(--muted); font-size: 0.85rem; }
+.convert-sheet__list { list-style: none; margin: 0; padding: 0; display: grid; }
+.convert-sheet__list li { border-bottom: 1px solid var(--line); }
+.convert-sheet__list li:last-child { border-bottom: 0; }
+.convert-sheet__list label { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 12px; align-items: center; min-height: 56px; cursor: pointer; }
+.convert-sheet__list input { width: 24px; height: 24px; accent-color: var(--deep-2, #14213d); }
+.convert-sheet__list small { display: block; color: var(--muted); }
+.convert-sheet__amount { font-weight: 700; font-variant-numeric: tabular-nums; }
+.convert-sheet__shortcuts { display: flex; gap: 8px; flex-wrap: wrap; }
+.convert-sheet__shortcuts button { min-height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); font: inherit; cursor: pointer; }
+.convert-sheet__total { display: flex; justify-content: space-between; gap: 12px; padding-top: 10px; border-top: 2px solid var(--line); font-variant-numeric: tabular-nums; }
