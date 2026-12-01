@@ -81,3 +81,8 @@ test("la versión sin precios es un documento distinto de la valorada", async ()
   assert.ok(withoutPrices.length > 0);
   assert.notDeepEqual(withPrices, withoutPrices);
 });
+
+test("la cabecera lleva el logo de Origen Patatas como imagen embebida", async () => {
+  const pdf = await createDeliveryNotePdf(data([line(1)]), { prices: false, copies: 1 });
+  assert.match(pdf.toString("latin1"), /\/Subtype \/Image/u);
+});

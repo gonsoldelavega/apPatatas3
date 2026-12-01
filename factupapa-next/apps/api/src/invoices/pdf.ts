@@ -1,5 +1,6 @@
 import { bagDetail } from "../sales/bags.js";
 import PDFDocument from "pdfkit";
+import { BRAND_LOGO_PNG_BASE64 } from "./brand-logo.js";
 import type { Invoice } from "./types.js";
 export const decimal = (value: string, minimum = 0, maximum = 2) => {
   const number = Number(value);
@@ -36,47 +37,24 @@ export const address = (value: Record<string, string>) => {
 export const issuerContactLine = (company: { email?: string | null; website?: string | null }): string =>
   [company.email, company.website].filter(Boolean).join(" · ");
 
+let brandLogo: Buffer | undefined;
+
+/** Cabecera de marca de facturas y albaranes: logo y nombre comercial de Origen Patatas. */
 export const drawBrand = (doc: PDFKit.PDFDocument) => {
   const navy = "#111A33";
-  const gold = "#D4A719";
-  const sage = "#71816A";
-  doc.save();
-  doc
-    .moveTo(77, 34)
-    .lineTo(104, 49)
-    .lineTo(104, 80)
-    .lineTo(77, 95)
-    .lineTo(50, 80)
-    .lineTo(50, 49)
-    .closePath()
-    .lineWidth(1.8)
-    .strokeColor(navy)
-    .stroke();
-  doc.path("M77 45 C70 50 70 56 77 61 C84 56 84 50 77 45 Z").fill(sage);
-  doc.path("M62 51 C65 58 70 61 76 60 C74 53 69 50 62 51 Z").fill(sage);
-  doc.path("M92 51 C89 58 84 61 78 60 C80 53 85 50 92 51 Z").fill(sage);
+  const gold = "#A97919";
+  brandLogo ??= Buffer.from(BRAND_LOGO_PNG_BASE64, "base64");
+  doc.image(brandLogo, 48, 34, { width: 62, height: 62 });
   doc
     .fillColor(navy)
     .font("Helvetica-Bold")
-    .fontSize(7.5)
-    .text("Gonsol", 55, 64, { width: 44, align: "center" })
+    .fontSize(20)
+    .text("Origen Patatas", 124, 52, { width: 250 })
     .font("Helvetica")
-    .fontSize(4.8)
-    .text("De la Vega", 55, 73, { width: 44, align: "center" });
-  doc
-    .moveTo(59, 83)
-    .lineTo(95, 83)
-    .moveTo(64, 87)
-    .lineTo(90, 87)
-    .lineWidth(2)
-    .strokeColor(gold)
-    .stroke();
-  doc.restore();
-  doc
-    .fillColor(navy)
-    .font("Helvetica-Bold")
-    .fontSize(18)
-    .text("Gonsol De la Vega", 118, 49, { width: 250 });
+    .fontSize(8)
+    .fillColor(gold)
+    .text("NATURALES DESDE EL ORIGEN", 125, 76, { width: 250, characterSpacing: 1 });
+  doc.fillColor("#000000");
 };
 export async function createInvoicePdf(
   invoice: Invoice,

@@ -194,3 +194,8 @@ Pantalla compartida (maestro y socios; es solo cliente, sin API), enlazada desde
 `apps/web/src/tablet-layout.css` (se importa el último en `main.tsx`) ensancha a 1240 px las pantallas de consulta y listas (inicio, Otros, facturas, gastos, stock, productos, pedidos/tareas/notas/cuentas, documentos, gestoría, calculadora) cuando hay barra lateral (iPad horizontal y escritorio). Inicio va a dos columnas; Otros muestra más accesos por fila; las listas de tarjetas van a dos columnas. Los formularios y fichas siguen estrechos a propósito. En móvil y tablet vertical no cambia nada.
 La barra lateral (`.bottom-nav` ≥ 900 px) lleva `position: fixed` en `navigation.css`: sin eso, `styles.css` la deja `sticky` a partir de 960 px y empuja todo el contenido 700 px hacia abajo.
 Para ver pantallas sin iniciar sesión: `VITE_DEMO=1 npx vite` (datos ficticios).
+
+## Marca en facturas y albaranes (Origen Patatas)
+
+La cabecera de los PDF (`drawBrand` en `apps/api/src/invoices/pdf.ts`, la usan facturas y albaranes) lleva el logo de Origen Patatas (PNG embebido en `invoices/brand-logo.ts`) y el nombre comercial «Origen Patatas». Se cambió el logo antiguo de Gonsol de la Vega.
+El bloque EMISOR de cada PDF sigue mostrando el nombre y el NIF del perfil de la empresa (Ajustes > Empresa): son los datos fiscales y una factura debe llevar la razón social o nombre del emisor. Para facturar con otro nombre legal hay que cambiarlo en el perfil, y conviene confirmarlo antes con la gestoría.
