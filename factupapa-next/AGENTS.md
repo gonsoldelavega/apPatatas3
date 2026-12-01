@@ -188,3 +188,9 @@ Pantalla compartida (maestro y socios; es solo cliente, sin API), enlazada desde
 - Los valores iniciales son los del Excel de márgenes (patata 0,52 €/kg, merma 15 %, bolsa 0,1045 €...). Los consumos por tipo de vehículo y el precio del combustible son orientativos: el usuario pone los reales.
 - Todo se guarda en `localStorage` de ESTE dispositivo (`factupapa-cost-calculator`, `...-saved`); no hay API ni tablas. Si se quiere compartir entre dispositivos o traer costes reales de compras y ventas, es una fase posterior (migración aditiva + endpoint).
 - Cifras sin IVA y sin costes fijos ni IRPF: es margen bruto por pedido.
+
+## Diseño de tablet (≥ 900 px)
+
+`apps/web/src/tablet-layout.css` (se importa el último en `main.tsx`) ensancha a 1240 px las pantallas de consulta y listas (inicio, Otros, facturas, gastos, stock, productos, pedidos/tareas/notas/cuentas, documentos, gestoría, calculadora) cuando hay barra lateral (iPad horizontal y escritorio). Inicio va a dos columnas; Otros muestra más accesos por fila; las listas de tarjetas van a dos columnas. Los formularios y fichas siguen estrechos a propósito. En móvil y tablet vertical no cambia nada.
+La barra lateral (`.bottom-nav` ≥ 900 px) lleva `position: fixed` en `navigation.css`: sin eso, `styles.css` la deja `sticky` a partir de 960 px y empuja todo el contenido 700 px hacia abajo.
+Para ver pantallas sin iniciar sesión: `VITE_DEMO=1 npx vite` (datos ficticios).

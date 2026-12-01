@@ -360,7 +360,10 @@ test("el resumen del socio no incluye octubre ni pendientes anteriores", async (
   assert.ok(Number(masterSummary.receivables) > Number(partnerSummary.receivables), "pendiente de cobro: solo desde noviembre");
   assert.equal((await call("GET", "/finance/summary?from=2026-10-01&to=2026-10-31", partnerToken)).status, 403);
   const monthly = await json<Array<{ month: string }>>(await call("GET", "/finance/monthly?months=24", partnerToken));
-  assert.deepEqual(monthly.map((row) => row.month), ["2026-11"]);
+  // La app de prueba fija "hoy" en 2026-11-20 (así el socio ve 1 mes) pero la base de datos usa la fecha real:
+  // se espera ese único mes, el actual de la base, y nunca octubre ni anteriores.
+  assert.deepEqual(monthly.map((row) => row.month), [new Date().toISOString().slice(0, 7)]);
+  assert.ok(monthly.every((row) => row.month >= "2026-11"));
   const masterMonthly = await json<Array<{ month: string }>>(await call("GET", "/finance/monthly?months=24", masterToken));
   assert.ok(masterMonthly.length > 1);
 });

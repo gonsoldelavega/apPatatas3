@@ -95,3 +95,11 @@
 .calc-saved small { display: block; color: var(--muted); font-variant-numeric: tabular-nums; }
 .calc-saved button { min-height: 44px; min-width: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); font: inherit; cursor: pointer; }
 .calc-saved button svg { width: 18px; height: 18px; }
+
+/* Columnas: en una sola en el móvil; en tablet horizontal y escritorio, pedido y costes a la izquierda y resultado a la derecha. */
+.calc-columns, .calc-col { display: grid; gap: 14px; min-width: 0; }
+.calc-col { align-content: start; }
+@media (min-width: 900px) {
+  .calc-columns { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+  .calc-col:last-child { position: sticky; top: 112px; }
+}

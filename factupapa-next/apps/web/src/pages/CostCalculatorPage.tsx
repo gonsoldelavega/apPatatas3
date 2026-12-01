@@ -113,6 +113,8 @@ export function CostCalculatorPage() {
         </p>
       </section>
 
+      <div className="calc-columns">
+      <div className="calc-col">
       <section className="calc-card" aria-labelledby="calc-ask">
         <h2 id="calc-ask">1 · ¿Qué te piden?</h2>
         <div className="calc-segment" role="group" aria-label="Medir el pedido en">
@@ -303,6 +305,8 @@ export function CostCalculatorPage() {
         </div>
       </section>
 
+      </div>
+      <div className="calc-col">
       <section className="calc-card" aria-labelledby="calc-profit">
         <h2 id="calc-profit">3 · Lo que ganas</h2>
         <p className={q.marginPerKg < 0 ? "calc-verdict calc-verdict--loss" : "calc-verdict"}>
@@ -406,6 +410,8 @@ export function CostCalculatorPage() {
           Volver a los valores iniciales
         </button>
       </section>
+      </div>
+      </div>
     </div>
   );
 }

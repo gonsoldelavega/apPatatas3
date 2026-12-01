@@ -29,6 +29,7 @@ import "./partner-nav.css";
 import "./gestoria.css";
 import "./workspace.css";
 import "./dialogs.css";
+import "./tablet-layout.css";
 
 const queryClient = new QueryClient({
   defaultOptions: {
