@@ -42,18 +42,13 @@ let brandLogo: Buffer | undefined;
 /** Cabecera de marca de facturas y albaranes: logo y nombre comercial de Origen Patatas. */
 export const drawBrand = (doc: PDFKit.PDFDocument) => {
   const navy = "#111A33";
-  const gold = "#A97919";
   brandLogo ??= Buffer.from(BRAND_LOGO_PNG_BASE64, "base64");
   doc.image(brandLogo, 48, 34, { width: 62, height: 62 });
   doc
     .fillColor(navy)
     .font("Helvetica-Bold")
     .fontSize(20)
-    .text("Origen Patatas", 124, 52, { width: 250 })
-    .font("Helvetica")
-    .fontSize(8)
-    .fillColor(gold)
-    .text("NATURALES DESDE EL ORIGEN", 125, 76, { width: 250, characterSpacing: 1 });
+    .text("Origen Patatas", 124, 58, { width: 250 });
   doc.fillColor("#000000");
 };
 export async function createInvoicePdf(
