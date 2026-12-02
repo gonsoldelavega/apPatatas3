@@ -390,6 +390,8 @@ export interface Invoice {
   series: string;
   issueDate: string;
   dueDate: string | null;
+  /** Nombre del emisor tal como salió en la factura. */
+  issuerLegalName?: string;
   /** null en facturas antiguas (se muestran como hasta ahora). */
   periodKind?: InvoicePeriodKind | null;
   operationStartDate: string | null;

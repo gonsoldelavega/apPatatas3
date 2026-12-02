@@ -48,6 +48,8 @@ import { askConfirm, showNotice } from "../ui/dialogs";
 import { BagDetailToggle } from "../sales/BagDetailToggle";
 import { ConvertNotesDialog } from "../sales/ConvertNotesDialog";
 import { invoiceSentMessage } from "../invoices/send-message";
+import { invoiceEmailDraft, mailtoLink } from "../invoices/email-draft";
+import { bagDetailEnabled } from "../utils/pdf-preferences";
 
 const statusLabel = (status: string, invoice: boolean) =>
   ({
@@ -151,6 +153,14 @@ export function SalesDetailPage() {
           prices: printWithPrices,
           copies: printCopies,
         });
+  // El PDF se prepara de antemano para poder abrir el menú de compartir en el mismo toque (Safari lo exige).
+  const emailPdf = useQuery({
+    queryKey: ["invoice-pdf-blob", id, bagDetailEnabled(), documentQuery.dataUpdatedAt],
+    queryFn: () => fetchPdf(),
+    enabled: Boolean(invoice) && documentQuery.data?.status === "issued",
+    staleTime: 5 * 60_000,
+    gcTime: 5 * 60_000,
+  });
   const editLine = useMutation({
     mutationFn: async (input: { action: "add"; productId: string; quantity: string; unitPrice?: string; deliveryDate?: string } | { action: "delete"; lineId: string } | { action: "update"; line: NonNullable<Invoice["lines"]>[number]; quantity: string; unitPrice: string; deliveryDate: string }) => {
       if (input.action === "add" && invoice)
@@ -336,6 +346,40 @@ export function SalesDetailPage() {
     },
   });
   const [convertOpen, setConvertOpen] = useState(false);
+  /** «Correo»: abre el menú de compartir con el PDF adjunto; eliges Gmail (o el correo que quieras) y desde qué cuenta se envía. */
+  const emailInvoice = () => {
+    const current = documentQuery.data as Invoice | undefined;
+    const blob = emailPdf.data;
+    if (!current) return;
+    if (!blob) {
+      setActionMessage(emailPdf.isError ? "No se pudo preparar el PDF. Inténtalo de nuevo." : "Preparando el PDF… vuelve a tocar Correo en unos segundos.");
+      if (emailPdf.isError) void emailPdf.refetch();
+      return;
+    }
+    setActionMessage(null);
+    const draft = invoiceEmailDraft(current);
+    const file = new File([blob], draft.filename, { type: "application/pdf" });
+    if (draft.to) void navigator.clipboard?.writeText(draft.to).catch(() => undefined);
+    const hint = draft.to ? `Destinatario: ${draft.to} (copiado, pégalo en «Para»).` : "Este cliente no tiene correo guardado: escríbelo en «Para».";
+    if (navigator.canShare?.({ files: [file] })) {
+      navigator
+        .share({ title: draft.subject, text: draft.body, files: [file] })
+        .then(() => setActionMessage(hint))
+        .catch((error: unknown) => {
+          if ((error as { name?: string }).name !== "AbortError") setActionMessage("No se pudo abrir el menú de compartir. Usa «Envío directo» o descarga el PDF.");
+        });
+      return;
+    }
+    // Sin menú de compartir con archivos (p. ej. ordenador): se descarga el PDF y se abre el correo para adjuntarlo.
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = draft.filename;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    window.location.href = mailtoLink(draft);
+    setActionMessage(`Se ha descargado el PDF: adjúntalo al correo. ${hint}`);
+  };
   if (documentQuery.isLoading) return <LoadingScreen />;
   if (!documentQuery.data)
     return (
@@ -887,6 +931,14 @@ export function SalesDetailPage() {
             >
               WhatsApp
             </Button>
+            <Button
+              variant="secondary"
+              icon={<Mail />}
+              disabled={item.status !== "issued"}
+              onClick={emailInvoice}
+            >
+              Correo
+            </Button>
             {!partner && (
             <Button
               variant="secondary"
@@ -896,12 +948,12 @@ export function SalesDetailPage() {
               onClick={async () => {
                 const recipient = invoiceItem?.contactEmail;
                 const message = recipient
-                  ? `¿Enviar ahora la factura por Gmail a ${recipient}?`
+                  ? `¿Enviar ahora la factura desde la app a ${recipient}?`
                   : "Este cliente no tiene correo. ¿Comprobarlo igualmente?";
                 if (await askConfirm(message)) sendEmail.mutate();
               }}
             >
-              Correo
+              Envío directo
             </Button>
             )}
             <Button
