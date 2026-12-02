@@ -35,8 +35,7 @@ export function ConvertNotesDialog({ note, series, issueDate, onClose, onCreated
   }, [pending.data, note]);
   const [checked, setChecked] = useState<string[]>([note.id]);
   const [initialised, setInitialised] = useState(false);
-  const [kind, setKind] = useState<PeriodKind>("single");
-  const [kindEdited, setKindEdited] = useState(false);
+  const [chosenKind, setChosenKind] = useState<PeriodKind | null>(null);
 
   useEffect(() => {
     if (initialised || !pending.data) return;
@@ -52,9 +51,7 @@ export function ConvertNotesDialog({ note, series, issueDate, onClose, onCreated
     ? inferPeriodKind(selected[0]!.issueDate, selected[selected.length - 1]!.issueDate, selected.length)
     : "single";
   // Mientras no se elija a mano, el tipo sigue a los albaranes marcados (uno = única, una semana = semanal...).
-  useEffect(() => {
-    if (!kindEdited) setKind(suggestedKind);
-  }, [kindEdited, suggestedKind]);
+  const kind = chosenKind ?? suggestedKind;
 
   const create = useMutation({
     mutationFn: () =>
@@ -125,10 +122,7 @@ export function ConvertNotesDialog({ note, series, issueDate, onClose, onCreated
         <SelectField
           label="Tipo de factura"
           value={kind}
-          onChange={(event) => {
-            setKind(event.target.value as PeriodKind);
-            setKindEdited(true);
-          }}
+          onChange={(event) => setChosenKind(event.target.value as PeriodKind)}
         >
           {PERIOD_KIND_OPTIONS.map((option) => (
             <option key={option.value} value={option.value}>
