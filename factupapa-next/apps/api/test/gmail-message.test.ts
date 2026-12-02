@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   collectGmailPurchaseAttachments,
+  chooseSender,
   createGmailRawMessage,
+  formatMailAddress,
   normalizedGmailAttachmentMime,
   isPlausibleGmailAttachment,
   decideGmailDocument,
@@ -104,4 +106,53 @@ test("excluye imágenes decorativas y decide el pipeline fiscal", () => {
   assert.equal(decideGmailDocument({ documentType: "supplier_invoice", purchaseEligible: true, classificationConfidence: 0.95, supplierTaxId: "B123", issueDate: "2026-01-01", total: "10", supplierInvoiceNumber: "A-1" }), "auto_import");
   assert.equal(decideGmailDocument({ documentType: "supplier_invoice", supplierName: "Proveedor", total: "10" }), "review");
   assert.equal(decideGmailDocument({ documentType: "unknown" }), "ignore");
+});
+
+test("el remitente de las facturas es el correo de la empresa si la cuenta lo permite como dirección de envío", () => {
+  const sendAs = [
+    { sendAsEmail: "cuenta@gmail.com", verificationStatus: "accepted" },
+    { sendAsEmail: "Contacto@OrigenPatatas.com", displayName: "Origen Patatas", verificationStatus: "accepted" },
+  ];
+  assert.deepEqual(chooseSender({ connectedEmail: "cuenta@gmail.com", companyEmail: "contacto@origenpatatas.com", sendAs }), {
+    email: "contacto@origenpatatas.com",
+    displayName: "Origen Patatas",
+    fallback: false,
+    unverified: false,
+  });
+  // alias sin verificar: se usa la cuenta conectada y se avisa
+  const pending = [{ sendAsEmail: "contacto@origenpatatas.com", verificationStatus: "pending" }];
+  assert.deepEqual(chooseSender({ connectedEmail: "cuenta@gmail.com", companyEmail: "contacto@origenpatatas.com", sendAs: pending }), {
+    email: "cuenta@gmail.com",
+    displayName: null,
+    fallback: true,
+    unverified: false,
+  });
+  // no se pudo consultar la lista: se intenta con el correo de la empresa y se marca como sin comprobar
+  assert.equal(chooseSender({ connectedEmail: "cuenta@gmail.com", companyEmail: "contacto@origenpatatas.com", sendAs: null }).unverified, true);
+  // la propia cuenta conectada, o sin correo de empresa (o inválido): como siempre
+  for (const companyEmail of ["contacto@origenpatatas.com", null, "", "no-es-un-correo", "a@b.c>\r\nBcc: x@y.z"]) {
+    const chosen = chooseSender({ connectedEmail: "contacto@origenpatatas.com", companyEmail, sendAs: [] });
+    assert.equal(chosen.email, "contacto@origenpatatas.com");
+    assert.equal(chosen.fallback, false);
+  }
+  assert.equal(chooseSender({ connectedEmail: "cuenta@gmail.com", companyEmail: null, sendAs: [] }).email, "cuenta@gmail.com");
+  assert.equal(chooseSender({ connectedEmail: "cuenta@gmail.com", companyEmail: "a@b.c>\r\nBcc: x@y.z", sendAs: null }).email, "cuenta@gmail.com");
+});
+
+test("la cabecera From protege el nombre y Reply-To va en el mensaje cuando se pide", () => {
+  assert.equal(formatMailAddress("Origen Patatas", "contacto@origenpatatas.com"), '"Origen Patatas" <contacto@origenpatatas.com>');
+  assert.equal(formatMailAddress(null, "contacto@origenpatatas.com"), "contacto@origenpatatas.com");
+  assert.equal(formatMailAddress('Mal"\r\nBcc: x@y.z', "a@b.co"), '"Mal Bcc: x@y.z" <a@b.co>');
+  assert.match(formatMailAddress("Peña Ibérica", "a@b.co"), /^=\?UTF-8\?B\?.+\?= <a@b\.co>$/);
+  const raw = createGmailRawMessage({
+    from: '"Origen Patatas" <contacto@origenpatatas.com>',
+    replyTo: "contacto@origenpatatas.com",
+    to: "cliente@example.com",
+    subject: "Factura",
+    body: "x",
+    filename: "f.pdf",
+    pdf: Buffer.from("%PDF"),
+  });
+  const message = Buffer.from(raw, "base64url").toString("utf8");
+  assert.match(message, /^From: "Origen Patatas" <contacto@origenpatatas\.com>\r\nReply-To: contacto@origenpatatas\.com\r\nTo: /);
 });

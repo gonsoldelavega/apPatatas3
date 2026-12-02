@@ -95,7 +95,7 @@ export const gmailApi = {
       { method: "POST", body: "{}", timeoutMs: 180_000 },
     ),
   sendInvoice: (invoiceId: string) =>
-    apiClient.request<{ sent: true; email: string; messageId: string }>(
+    apiClient.request<{ sent: true; email: string; messageId: string; from?: string; fromFallback?: boolean; fromUnverified?: boolean }>(
       `/invoices/${invoiceId}/send-gmail`,
       { method: "POST", body: JSON.stringify({ bags: bagDetailEnabled() }), timeoutMs: 30_000 },
     ),

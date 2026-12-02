@@ -47,6 +47,7 @@ import { PaymentReminderButton } from "../invoices/PaymentReminderButton";
 import { askConfirm, showNotice } from "../ui/dialogs";
 import { BagDetailToggle } from "../sales/BagDetailToggle";
 import { ConvertNotesDialog } from "../sales/ConvertNotesDialog";
+import { invoiceSentMessage } from "../invoices/send-message";
 
 const statusLabel = (status: string, invoice: boolean) =>
   ({
@@ -322,8 +323,7 @@ export function SalesDetailPage() {
   const sendEmail = useMutation({
     mutationFn: () => gmailApi.sendInvoice(id),
     onMutate: () => setActionMessage(null),
-    onSuccess: ({ email }) =>
-      setActionMessage(`Factura enviada correctamente a ${email}.`),
+    onSuccess: (result) => setActionMessage(invoiceSentMessage(result)),
     onError: (error) => {
       const code = error instanceof ApiError ? error.code : "gmail_send_failed";
       setActionMessage(({

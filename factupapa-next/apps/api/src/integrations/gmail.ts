@@ -105,10 +105,17 @@ export interface GmailSendResult {
   sent: true;
   email: string;
   messageId: string;
+  /** Dirección desde la que se envió. */
+  from: string;
+  /** true si la empresa tiene un correo pero Gmail no lo permite como remitente y se usó la cuenta conectada. */
+  fromFallback: boolean;
+  /** true si se pidió el correo de la empresa pero no se pudo comprobar que la cuenta lo tenga como remitente. */
+  fromUnverified: boolean;
 }
 
 interface GmailMessageInput {
   from: string;
+  replyTo?: string;
   to: string;
   subject: string;
   body: string;
@@ -219,12 +226,65 @@ function senderEmail(value: string | null): string | null {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : null;
 }
 
+const EMAIL_PATTERN = /^[^\s@<>",;]+@[^\s@<>",;]+\.[^\s@<>",;]+$/;
+
+/** «Nombre» <correo>, con el nombre protegido (sin saltos de línea ni comillas) y codificado si lleva acentos. */
+export function formatMailAddress(name: string | null | undefined, email: string): string {
+  const clean = (name ?? "").replace(/[\r\n"<>]+/g, " ").replace(/\s+/g, " ").trim();
+  if (!clean) return email;
+  // eslint-disable-next-line no-control-regex
+  const ascii = /^[\x20-\x7e]+$/.test(clean);
+  return `${ascii ? `"${clean}"` : `=?UTF-8?B?${Buffer.from(clean, "utf8").toString("base64")}?=`} <${email}>`;
+}
+
+export interface SendAsEntry {
+  sendAsEmail?: unknown;
+  displayName?: unknown;
+  verificationStatus?: unknown;
+}
+
+export interface ChosenSender {
+  email: string;
+  displayName: string | null;
+  /** El correo de la empresa existe pero no se pudo usar como remitente. */
+  fallback: boolean;
+  /** Se pidió el correo de la empresa sin poder comprobar que la cuenta lo permita. */
+  unverified: boolean;
+}
+
+/**
+ * Remitente de las facturas: el correo de la empresa (Ajustes > Empresa) si la cuenta de Google conectada
+ * lo tiene como dirección de envío verificada (Gmail > Ajustes > Cuentas > «Enviar como») o es la propia cuenta.
+ * Si no se pudo consultar la lista (`sendAs` null) se intenta igualmente: Gmail usa la cuenta conectada cuando
+ * el alias no está verificado. Sin correo de empresa, se envía desde la cuenta conectada como siempre.
+ */
+export function chooseSender(input: { connectedEmail: string; companyEmail: string | null | undefined; sendAs: SendAsEntry[] | null }): ChosenSender {
+  const connected = input.connectedEmail.trim().toLowerCase();
+  const company = input.companyEmail?.trim().toLowerCase() ?? "";
+  if (!EMAIL_PATTERN.test(company) || company === connected) return { email: connected, displayName: null, fallback: false, unverified: false };
+  if (!input.sendAs) return { email: company, displayName: null, fallback: false, unverified: true };
+  const match = input.sendAs.find(
+    (entry) =>
+      typeof entry.sendAsEmail === "string" &&
+      entry.sendAsEmail.trim().toLowerCase() === company &&
+      (entry.verificationStatus === undefined || entry.verificationStatus === "accepted"),
+  );
+  if (!match) return { email: connected, displayName: null, fallback: true, unverified: false };
+  return {
+    email: company,
+    displayName: typeof match.displayName === "string" && match.displayName.trim() ? match.displayName.trim() : null,
+    fallback: false,
+    unverified: false,
+  };
+}
+
 export function createGmailRawMessage(input: GmailMessageInput): string {
   const boundary = `factupapa-${randomBytes(18).toString("hex")}`;
   const subject = `=?UTF-8?B?${Buffer.from(input.subject, "utf8").toString("base64")}?=`;
   const filename = safeFilename(input.filename);
   const message = [
     `From: ${input.from}`,
+    ...(input.replyTo ? [`Reply-To: ${input.replyTo}`] : []),
     `To: ${input.to}`,
     `Subject: ${subject}`,
     "MIME-Version: 1.0",
@@ -382,8 +442,9 @@ export class GmailIntegrationService {
       const integration = await client.query<{
         googleEmail: string;
         encryptedRefreshToken: string;
+        scopes: string[];
       }>(
-        `select google_email "googleEmail",encrypted_refresh_token "encryptedRefreshToken"
+        `select google_email "googleEmail",encrypted_refresh_token "encryptedRefreshToken",scopes
          from gmail_integrations where company_id=$1`,
         [identity.companyId],
       );
@@ -406,20 +467,34 @@ export class GmailIntegrationService {
       const documentNumber = `${invoice.series}-${invoice.number}`;
       return {
         refreshToken: this.decrypt(connection.encryptedRefreshToken),
-        from: connection.googleEmail,
+        connectedEmail: connection.googleEmail,
+        canListSendAs: connection.scopes.includes(GMAIL_READ_SCOPE),
+        companyEmail: contact?.email ?? null,
         to: recipient,
-        raw: createGmailRawMessage({
-          from: connection.googleEmail,
-          to: recipient,
-          subject: `Factura ${documentNumber} · ${invoice.issuerLegalName}`,
-          body: `Hola ${invoice.contactLegalName},\n\nAdjuntamos la factura ${documentNumber} en PDF.\n\nUn saludo,\n${invoice.issuerLegalName}`,
-          filename: `factura-${documentNumber}.pdf`,
-          pdf,
-        }),
+        subject: `Factura ${documentNumber} · ${invoice.issuerLegalName}`,
+        body: `Hola ${invoice.contactLegalName},\n\nAdjuntamos la factura ${documentNumber} en PDF.\n\nUn saludo,\n${invoice.issuerLegalName}`,
+        filename: `factura-${documentNumber}.pdf`,
+        pdf,
       };
     });
 
     const token = await this.accessToken(prepared.refreshToken);
+    const sender = chooseSender({
+      connectedEmail: prepared.connectedEmail,
+      companyEmail: prepared.companyEmail,
+      sendAs: prepared.canListSendAs ? await this.listSendAs(token) : null,
+    });
+    const raw = createGmailRawMessage({
+      from: formatMailAddress(sender.displayName, sender.email),
+      ...(prepared.companyEmail && sender.email !== prepared.companyEmail.trim().toLowerCase() && EMAIL_PATTERN.test(prepared.companyEmail.trim())
+        ? { replyTo: prepared.companyEmail.trim().toLowerCase() }
+        : {}),
+      to: prepared.to,
+      subject: prepared.subject,
+      body: prepared.body,
+      filename: prepared.filename,
+      pdf: prepared.pdf,
+    });
     let response: Response;
     try {
       response = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
@@ -428,7 +503,7 @@ export class GmailIntegrationService {
           authorization: `Bearer ${token}`,
           "content-type": "application/json",
         },
-        body: JSON.stringify({ raw: prepared.raw }),
+        body: JSON.stringify({ raw }),
         signal: AbortSignal.timeout(20_000),
       });
     } catch {
@@ -437,7 +512,22 @@ export class GmailIntegrationService {
     if (!response.ok) throw new HttpError("gmail_send_failed", 502);
     const payload = (await response.json()) as { id?: unknown };
     if (typeof payload.id !== "string") throw new HttpError("gmail_send_failed", 502);
-    return { sent: true, email: prepared.to, messageId: payload.id };
+    return { sent: true, email: prepared.to, messageId: payload.id, from: sender.email, fromFallback: sender.fallback, fromUnverified: sender.unverified };
+  }
+
+  /** Direcciones desde las que la cuenta conectada puede enviar; null si no se pudo consultar. */
+  private async listSendAs(token: string): Promise<SendAsEntry[] | null> {
+    try {
+      const response = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/settings/sendAs", {
+        headers: { authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(8_000),
+      });
+      if (!response.ok) return null;
+      const payload = (await response.json()) as { sendAs?: unknown };
+      return Array.isArray(payload.sendAs) ? (payload.sendAs as SendAsEntry[]) : null;
+    } catch {
+      return null;
+    }
   }
 
   async exchange(code: string, nonce: string, stateCookie: string): Promise<string> {
