@@ -78,7 +78,23 @@ describe("convertir albaranes en una factura", () => {
       deliveryNoteIds: ["b", "c", "d"],
       series: "FAC_2026",
       issueDate: "2026-12-05",
+      periodKind: "weekly", // del 02/12 al 09/12: 7 días
     });
     await vi.waitFor(() => expect(onCreated).toHaveBeenCalledWith({ id: "factura-1" }));
+  });
+
+  it("propone el tipo de factura según los albaranes y deja elegir otro", async () => {
+    const user = userEvent.setup();
+    open();
+    await screen.findByText("170,50 €");
+    // 30/11, 02/12 y 04/12: una semana
+    expect(screen.getByLabelText("Tipo de factura")).toHaveValue("weekly");
+    await user.click(screen.getByRole("button", { name: "Solo este" }));
+    expect(screen.getByLabelText("Tipo de factura")).toHaveValue("single");
+    await user.selectOptions(screen.getByLabelText("Tipo de factura"), "monthly");
+    await user.click(screen.getByRole("button", { name: "Todos" }));
+    expect(screen.getByLabelText("Tipo de factura")).toHaveValue("monthly"); // lo elegido a mano no se pisa
+    await user.click(screen.getByRole("button", { name: "Crear factura en borrador" }));
+    expect(fromDeliveryNotes).toHaveBeenCalledWith(expect.objectContaining({ periodKind: "monthly" }));
   });
 });

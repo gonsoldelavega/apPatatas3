@@ -1,6 +1,7 @@
 import { bagDetail } from "../sales/bags.js";
 import PDFDocument from "pdfkit";
 import { BRAND_LOGO_PNG_BASE64 } from "./brand-logo.js";
+import { invoiceTypeLabel, showPeriod } from "./period-kind.js";
 import type { Invoice } from "./types.js";
 export const decimal = (value: string, minimum = 0, maximum = 2) => {
   const number = Number(value);
@@ -122,10 +123,8 @@ export async function createInvoicePdf(
       .text(address(invoice.contactAddress), 305, 169, { width: 242 });
     let y = 207;
     const facts = [
-      invoice.operationStartDate && invoice.operationEndDate
-        ? "Tipo: Factura quincenal"
-        : "Tipo: Factura puntual",
-      invoice.operationStartDate
+      invoiceTypeLabel(invoice),
+      showPeriod(invoice) && invoice.operationStartDate
         ? `Periodo: ${date(invoice.operationStartDate)}${invoice.operationEndDate ? ` - ${date(invoice.operationEndDate)}` : ""}`
         : null,
       invoice.deliveryDates?.length

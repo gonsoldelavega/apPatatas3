@@ -26,10 +26,10 @@ import {
   todayLocal,
 } from "../utils/format";
 import { bagLabel } from "../utils/packaging";
-import { addCalendarDays, fortnightFor } from "../utils/invoice-period";
+import { PERIOD_KIND_OPTIONS, addCalendarDays, periodFor, periodKindForContact, type PeriodKind } from "../utils/invoice-period";
 import { STANDARD_PAYMENT_DAYS } from "../utils/payment-terms";
 
-type InvoiceMode = "single" | "fortnightly";
+type InvoiceMode = PeriodKind;
 
 type DraftSalesLine = {
   clientId: string;
@@ -202,19 +202,14 @@ export function SalesFormPage() {
 
   useEffect(() => {
     if (!invoice) return;
-    setInvoiceMode(selectedContact?.invoicePeriodMode === "fortnightly" ? "fortnightly" : "single");
+    setInvoiceMode(periodKindForContact(selectedContact?.invoicePeriodMode));
   }, [contactId, invoice, selectedContact?.invoicePeriodMode]);
 
   useEffect(() => {
     if (!invoice) return;
-    if (invoiceMode === "fortnightly") {
-      const period = fortnightFor(issueDate);
-      setStart(period.start);
-      setEnd(period.end);
-    } else {
-      setStart("");
-      setEnd("");
-    }
+    const period = periodFor(invoiceMode, issueDate);
+    setStart(period.start);
+    setEnd(period.end);
   }, [invoice, invoiceMode, issueDate]);
 
   useEffect(() => {
@@ -272,6 +267,7 @@ export function SalesFormPage() {
               number: parsedInvoiceNumber,
               issueDate,
               dueDate: includePaymentTerms ? due || null : null,
+              periodKind: invoiceMode,
               operationStartDate: start || null,
               operationEndDate: end || null,
               deliveryDates: [...new Set(lineDeliveryDates)].sort(),
@@ -341,7 +337,7 @@ export function SalesFormPage() {
       !line.unitPrice ||
       !Number.isFinite(price) ||
       price < 0 ||
-      (invoice && invoiceMode === "fortnightly" && (!line.deliveryDate || line.deliveryDate < start || line.deliveryDate > end))
+      (invoice && invoiceMode !== "single" && (!line.deliveryDate || line.deliveryDate < start || line.deliveryDate > end))
     );
   });
 
@@ -427,13 +423,14 @@ export function SalesFormPage() {
               </div>
             )}
             <details className="form-options">
-              <summary>Opciones avanzadas · {invoiceMode === "fortnightly" ? "quincenal" : "puntual"}</summary>
+              <summary>Opciones avanzadas · {PERIOD_KIND_OPTIONS.find((option) => option.value === invoiceMode)?.short}</summary>
               <div className="segmented" role="group" aria-label="Tipo de factura">
-                <button type="button" className={invoiceMode === "single" ? "active" : ""} aria-pressed={invoiceMode === "single"} onClick={() => setInvoiceMode("single")}>Puntual</button>
-                <button type="button" className={invoiceMode === "fortnightly" ? "active" : ""} aria-pressed={invoiceMode === "fortnightly"} onClick={() => setInvoiceMode("fortnightly")}>Quincenal</button>
+                {PERIOD_KIND_OPTIONS.map((option) => (
+                  <button key={option.value} type="button" className={invoiceMode === option.value ? "active" : ""} aria-pressed={invoiceMode === option.value} onClick={() => setInvoiceMode(option.value)}>{option.label}</button>
+                ))}
               </div>
-              {invoiceMode === "fortnightly" && (
-                <div className="invoice-period-summary"><span>Periodo quincenal</span><strong>{start} — {end}</strong><small>La fecha de entrega será obligatoria en cada producto.</small></div>
+              {invoiceMode !== "single" && (
+                <div className="invoice-period-summary"><span>Periodo {PERIOD_KIND_OPTIONS.find((option) => option.value === invoiceMode)?.short}</span><strong>{start} — {end}</strong><small>La fecha de entrega será obligatoria en cada producto.</small></div>
               )}
               <label className="field"><span>Información adicional (opcional)</span><textarea rows={3} value={info} onChange={(e) => setInfo(e.target.value)} /></label>
             </details>
@@ -469,7 +466,7 @@ export function SalesFormPage() {
               packaging = hasPackaging && quantity && Number.isFinite(Number(quantity))
                 ? `${line.entryMode === "packages" ? line.packageQuantity : formatQuantity(String(Number(quantity) / Number(selected?.unitsPerPackage)))} ${selected?.packageLabel ?? "envases"} · ${formatQuantity(quantity)} ${selected?.unit}`
                 : bagLabel(quantity, selected?.unit ?? ""),
-              deliveryDateError = invoice && invoiceMode === "fortnightly" && (!line.deliveryDate || line.deliveryDate < start || line.deliveryDate > end)
+              deliveryDateError = invoice && invoiceMode !== "single" && (!line.deliveryDate || line.deliveryDate < start || line.deliveryDate > end)
                 ? `Debe estar entre ${start} y ${end}`
                 : undefined;
             return (
@@ -494,10 +491,10 @@ export function SalesFormPage() {
                 </SelectField>
                 {invoice && (
                   <Field
-                    label={`Fecha de entrega${invoiceMode === "fortnightly" ? " (obligatoria)" : " (opcional)"}`}
+                    label={`Fecha de entrega${invoiceMode !== "single" ? " (obligatoria)" : " (opcional)"}`}
                     type="date"
                     value={line.deliveryDate}
-                    required={invoiceMode === "fortnightly"}
+                    required={invoiceMode !== "single"}
                     error={deliveryDateError}
                     onChange={(e) => setLines((current) => current.map((item, n) => n === index ? { ...item, deliveryDate: e.target.value } : item))}
                   />

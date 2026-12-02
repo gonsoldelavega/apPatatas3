@@ -5,6 +5,8 @@ import { createPortal } from "react-dom";
 import { deliveryNotesApi, invoicesApi } from "../api/services";
 import type { DeliveryNote, Invoice } from "../api/types";
 import { Button } from "../ui/Button";
+import { SelectField } from "../ui/SelectField";
+import { PERIOD_KIND_OPTIONS, inferPeriodKind, type PeriodKind } from "../utils/invoice-period";
 import { formatDate, formatDocumentNumber, formatMoney } from "../utils/format";
 import { sameWeekIds, sumMoney } from "./convert-helpers";
 
@@ -33,6 +35,8 @@ export function ConvertNotesDialog({ note, series, issueDate, onClose, onCreated
   }, [pending.data, note]);
   const [checked, setChecked] = useState<string[]>([note.id]);
   const [initialised, setInitialised] = useState(false);
+  const [kind, setKind] = useState<PeriodKind>("single");
+  const [kindEdited, setKindEdited] = useState(false);
 
   useEffect(() => {
     if (initialised || !pending.data) return;
@@ -44,10 +48,17 @@ export function ConvertNotesDialog({ note, series, issueDate, onClose, onCreated
     setChecked((current) => (current.includes(id) ? current.filter((value) => value !== id) : [...current, id]));
   const selected = notes.filter((item) => checked.includes(item.id));
   const total = sumMoney(selected.map((item) => item.subtotal));
+  const suggestedKind = selected.length
+    ? inferPeriodKind(selected[0]!.issueDate, selected[selected.length - 1]!.issueDate, selected.length)
+    : "single";
+  // Mientras no se elija a mano, el tipo sigue a los albaranes marcados (uno = única, una semana = semanal...).
+  useEffect(() => {
+    if (!kindEdited) setKind(suggestedKind);
+  }, [kindEdited, suggestedKind]);
 
   const create = useMutation({
     mutationFn: () =>
-      invoicesApi.fromDeliveryNotes({ deliveryNoteIds: selected.map((item) => item.id), series, issueDate }),
+      invoicesApi.fromDeliveryNotes({ deliveryNoteIds: selected.map((item) => item.id), series, issueDate, periodKind: kind }),
     onSuccess: async (created) => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["delivery-notes"] }),
@@ -111,6 +122,20 @@ export function ConvertNotesDialog({ note, series, issueDate, onClose, onCreated
             Solo este
           </button>
         </div>
+        <SelectField
+          label="Tipo de factura"
+          value={kind}
+          onChange={(event) => {
+            setKind(event.target.value as PeriodKind);
+            setKindEdited(true);
+          }}
+        >
+          {PERIOD_KIND_OPTIONS.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </SelectField>
         <div className="convert-sheet__total">
           <span>
             <strong>{selected.length}</strong> {selected.length === 1 ? "albarán" : "albaranes"} · base imponible

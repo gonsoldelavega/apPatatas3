@@ -204,11 +204,13 @@ export function ContactFormPage() {
           <section className="form-card">
             <h2>Facturación habitual</h2>
             <SelectField label="Periodo habitual de sus facturas" {...register("invoicePeriodMode")}>
+              <option value="weekly">Semanal: de lunes a domingo</option>
               <option value="fortnightly">Quincenal: 1–15 y 16–último día</option>
-              <option value="manual">Sin periodo automático</option>
+              <option value="monthly">Mensual: del 1 al último día</option>
+              <option value="manual">Factura única (sin periodo)</option>
             </SelectField>
             <p className="field-help">
-              Los clientes nuevos se configuran como quincenales. Puedes cambiarlo aquí cuando no corresponda.
+              Los clientes nuevos se configuran como quincenales. Es solo el valor de partida: al hacer cada factura puedes elegir única, semanal, quincenal o mensual.
             </p>
             <label className="choice-row">
               <input type="checkbox" {...register("applyInvoiceDefaults")} />

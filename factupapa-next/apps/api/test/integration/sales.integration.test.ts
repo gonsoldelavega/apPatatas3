@@ -10,6 +10,7 @@ import {
 import { migrationLockPlan } from "../../src/database/migrate.js";
 import { DeliveryNoteService } from "../../src/delivery-notes/service.js";
 import { InvoiceService } from "../../src/invoices/service.js";
+import { validateInvoiceCreate, validateInvoicePatch } from "../../src/invoices/validation.js";
 import { HttpError } from "../../src/http/errors.js";
 import { SalesPreferencesService } from "../../src/sales-preferences/service.js";
 
@@ -1466,4 +1467,28 @@ test("una factura semanal agrupa varios albaranes, aunque la semana cruce de mes
   const linked = await delivery.get(identity, issued[1]!.id);
   assert.equal(linked.invoice?.id, invoice!.id);
   assert.equal(linked.invoice?.status, "draft");
+});
+
+test("el tipo de factura (única, semanal, quincenal, mensual) se guarda, se cambia incluso emitida y se valida", async () => {
+  const note = await delivery.create(identity, { contactId: customerId, series: "TIPO", issueDate: "2026-11-09" });
+  await delivery.addLine(identity, note!.id, { productId, quantity: "1" });
+  const issuedNote = (await delivery.issue(identity, note!.id))!;
+  const invoice = await invoices.fromDeliveryNotes(identity, {
+    deliveryNoteIds: [issuedNote.id],
+    series: "F",
+    issueDate: "2026-11-10",
+    periodKind: "monthly",
+  });
+  assert.equal(invoice?.periodKind, "monthly");
+  const withoutKind = await invoices.create(identity, { contactId: customerId, series: "F", issueDate: "2026-11-10" });
+  assert.equal(withoutKind?.periodKind ?? null, null);
+  const weekly = await invoices.create(identity, { contactId: customerId, series: "F", issueDate: "2026-11-10", periodKind: "weekly" });
+  assert.equal(weekly?.periodKind, "weekly");
+  await invoices.line(identity, weekly!.id, undefined, { productId, quantity: "1" });
+  await invoices.issue(identity, weekly!.id);
+  const changed = await invoices.update(identity, weekly!.id, { periodKind: "fortnightly" });
+  assert.equal(changed?.periodKind, "fortnightly");
+  assert.throws(() => validateInvoiceCreate({ contactId: customerId, issueDate: "2026-11-10", periodKind: "anual" }));
+  assert.equal(validateInvoiceCreate({ contactId: customerId, issueDate: "2026-11-10", periodKind: "weekly" }).periodKind, "weekly");
+  assert.equal(validateInvoicePatch({ periodKind: null }).periodKind, null);
 });

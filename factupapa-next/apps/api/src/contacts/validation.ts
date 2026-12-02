@@ -42,7 +42,7 @@ function contactType(value: unknown): ContactType {
 }
 
 function invoicePeriodMode(value: unknown): InvoicePeriodMode {
-  if (value !== "manual" && value !== "fortnightly")
+  if (value !== "manual" && value !== "weekly" && value !== "fortnightly" && value !== "monthly")
     throw new HttpError("invalid_request", 400);
   return value;
 }

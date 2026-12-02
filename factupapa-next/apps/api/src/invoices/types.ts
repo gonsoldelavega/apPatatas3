@@ -1,4 +1,6 @@
 import type { ProductUnit } from "../products/types.js";
+/** Tipo de factura según su periodo: única, semanal, quincenal o mensual. */
+export type InvoicePeriodKind = "single" | "weekly" | "fortnightly" | "monthly";
 export type InvoiceState = "draft" | "issued" | "cancelled";
 export interface InvoiceLine {
   id: string;
@@ -25,6 +27,8 @@ export interface Invoice {
   series: string;
   issueDate: string;
   dueDate: string | null;
+  /** null en facturas antiguas: se deduce de las fechas de periodo (antes todo periodo era «quincenal»). */
+  periodKind?: InvoicePeriodKind | null;
   operationStartDate?: string | null;
   operationEndDate?: string | null;
   deliveryDates?: string[];
@@ -60,6 +64,7 @@ export interface InvoiceCreate {
   issueDate: string;
   dueDate?: string | null | undefined;
   notes?: string | null | undefined;
+  periodKind?: InvoicePeriodKind | null;
   operationStartDate?: string | null;
   operationEndDate?: string | null;
   deliveryDates?: string[];

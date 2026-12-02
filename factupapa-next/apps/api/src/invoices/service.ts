@@ -5,7 +5,8 @@ import { withTenantTransaction } from "../database/client.js";
 import { HttpError } from "../http/errors.js";
 import { lineAmounts, sumAmounts } from "../sales/money.js";
 import { InvoiceRepository } from "./repository.js";
-import type { InvoiceCreate, InvoiceLineInput, InvoicePatch } from "./types.js";
+import { inferPeriodKind } from "./period-kind.js";
+import type { InvoiceCreate, InvoiceLineInput, InvoicePatch, InvoicePeriodKind } from "./types.js";
 
 /** Facturas en borrador y emitidas siguen abiertas durante su ciclo operativo. */
 export function isInvoiceEditableStatus(status: string): boolean {
@@ -204,6 +205,7 @@ export class InvoiceService {
         notes: "notes",
         operationStartDate: "operation_start_date",
         operationEndDate: "operation_end_date",
+        periodKind: "period_kind",
         deliveryDates: "delivery_dates",
         paymentTerms: "payment_terms",
         generalInformation: "general_information",
@@ -545,6 +547,7 @@ export class InvoiceService {
       issueDate: string;
       dueDate?: string | null;
       notes?: string | null;
+      periodKind?: InvoicePeriodKind;
     },
   ) {
     return withTenantTransaction(this.pool, identity, async (c) => {
@@ -568,6 +571,7 @@ export class InvoiceService {
           issueDate: input.issueDate,
           dueDate: input.dueDate,
           notes: input.notes,
+          periodKind: input.periodKind ?? inferPeriodKind(notes.rows[0]!.issueDate, notes.rows.at(-1)!.issueDate, notes.rows.length),
           operationStartDate: notes.rows[0]!.issueDate,
           operationEndDate: notes.rows.at(-1)!.issueDate,
           deliveryDates: [...new Set(notes.rows.map((note) => note.issueDate))],

@@ -1,7 +1,7 @@
 import type { Address, ListQuery } from "../domain/validation.js";
 
 export type ContactType = "customer" | "supplier" | "both";
-export type InvoicePeriodMode = "manual" | "fortnightly";
+export type InvoicePeriodMode = "manual" | "weekly" | "fortnightly" | "monthly";
 
 export interface Contact {
   id: string;

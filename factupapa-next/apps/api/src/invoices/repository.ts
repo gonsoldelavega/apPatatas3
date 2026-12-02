@@ -4,7 +4,7 @@ import { STANDARD_PAYMENT_DAYS } from "./payment-terms.js";
 
 const projection = `id, contact_id "contactId", number, series, issue_date::text "issueDate",
   due_date::text "dueDate", status, notes, subtotal, tax_total "taxTotal", total,
-  operation_start_date::text "operationStartDate",operation_end_date::text "operationEndDate",delivery_dates::text[] "deliveryDates",payment_terms "paymentTerms",general_information "generalInformation",
+  period_kind "periodKind",operation_start_date::text "operationStartDate",operation_end_date::text "operationEndDate",delivery_dates::text[] "deliveryDates",payment_terms "paymentTerms",general_information "generalInformation",
   source_type "sourceType", contact_legal_name "contactLegalName", contact_tax_id "contactTaxId",
   (select email from contacts c where c.id = invoices.contact_id) "contactEmail",
   contact_address "contactAddress", issuer_legal_name "issuerLegalName", issuer_tax_id "issuerTaxId",
@@ -91,8 +91,8 @@ export class InvoiceRepository {
     const result = await client.query<{ id: string } & QueryResultRow>(
       `insert into invoices(company_id,contact_id,direction,series,number,issue_date,due_date,operation_start_date,operation_end_date,delivery_dates,payment_terms,general_information,
          status, notes, source, source_type, created_by_user_id, contact_legal_name, contact_tax_id, contact_address,
-         issuer_legal_name, issuer_tax_id, issuer_address)
-       values($1,$2,'sale',$3,$24,$4,coalesce($5,case when $14::boolean then $4::date + $22::integer else null end),$6,$7,$8,coalesce($9,case when $14::boolean then $23::text else null end),coalesce($10,case when $14::boolean then $15::text else null end),'draft',$11,'native',$12,$13,$16,$17,$18,$19,$20,$21)
+         issuer_legal_name, issuer_tax_id, issuer_address, period_kind)
+       values($1,$2,'sale',$3,$24,$4,coalesce($5,case when $14::boolean then $4::date + $22::integer else null end),$6,$7,$8,coalesce($9,case when $14::boolean then $23::text else null end),coalesce($10,case when $14::boolean then $15::text else null end),'draft',$11,'native',$12,$13,$16,$17,$18,$19,$20,$21,$25)
        returning id`,
       [
         companyId,
@@ -119,6 +119,7 @@ export class InvoiceRepository {
         snapshot.paymentTermsDays || STANDARD_PAYMENT_DAYS,
         snapshot.paymentTermsText,
         input.number ?? null,
+        input.periodKind ?? null,
       ],
     );
     return this.get(client, result.rows[0]!.id);

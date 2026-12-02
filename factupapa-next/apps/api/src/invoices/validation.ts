@@ -9,7 +9,7 @@ import {
 } from "../domain/validation.js";
 import { HttpError } from "../http/errors.js";
 import type { ProductUnit } from "../products/types.js";
-import type { InvoiceCreate, InvoiceLineInput, InvoicePatch } from "./types.js";
+import type { InvoiceCreate, InvoiceLineInput, InvoicePatch, InvoicePeriodKind } from "./types.js";
 
 const units = new Set<ProductUnit>(["kg", "g", "unit", "box", "custom"]);
 function uuid(value: unknown): string {
@@ -42,6 +42,13 @@ export function validateInvoiceNumberPreview(seriesValue: unknown, issueDateValu
   return { series: series(seriesValue), issueDate: date(issueDateValue) };
 }
 
+const PERIOD_KINDS = ["single", "weekly", "fortnightly", "monthly"] as const;
+function periodKind(value: unknown): InvoicePeriodKind {
+  if (typeof value !== "string" || !(PERIOD_KINDS as readonly string[]).includes(value))
+    throw new HttpError("invalid_request", 400);
+  return value as InvoicePeriodKind;
+}
+
 export function validateInvoiceCreate(
   body: Record<string, unknown>,
 ): InvoiceCreate {
@@ -54,6 +61,7 @@ export function validateInvoiceCreate(
     "notes",
     "operationStartDate",
     "operationEndDate",
+    "periodKind",
     "deliveryDates",
     "paymentTerms",
     "generalInformation",
@@ -76,6 +84,7 @@ export function validateInvoiceCreate(
     ...(body.operationEndDate == null
       ? {}
       : { operationEndDate: date(body.operationEndDate) }),
+    ...(body.periodKind == null ? {} : { periodKind: periodKind(body.periodKind) }),
     deliveryDates: invoiceDates(body.deliveryDates),
     paymentTerms: optionalText(body.paymentTerms, 1000) ?? null,
     generalInformation: optionalText(body.generalInformation, 2000) ?? null,
@@ -104,6 +113,7 @@ export function validateInvoicePatch(
       "notes",
       "operationStartDate",
       "operationEndDate",
+      "periodKind",
       "deliveryDates",
       "paymentTerms",
       "generalInformation",
@@ -141,6 +151,9 @@ export function validateInvoicePatch(
           operationEndDate:
             body.operationEndDate === null ? null : date(body.operationEndDate),
         }),
+    ...(body.periodKind === undefined
+      ? {}
+      : { periodKind: body.periodKind === null ? null : periodKind(body.periodKind) }),
     ...(body.deliveryDates === undefined
       ? {}
       : { deliveryDates: invoiceDates(body.deliveryDates) }),
@@ -216,6 +229,7 @@ export interface FromDeliveryNotesInput {
   issueDate: string;
   dueDate?: string | null;
   notes?: string | null;
+  periodKind?: InvoicePeriodKind;
 }
 export function validateFromDeliveryNotes(
   body: Record<string, unknown>,
@@ -226,6 +240,7 @@ export function validateFromDeliveryNotes(
     "issueDate",
     "dueDate",
     "notes",
+    "periodKind",
   ]);
   if (
     !Array.isArray(body.deliveryNoteIds) ||
@@ -242,5 +257,6 @@ export function validateFromDeliveryNotes(
       ? {}
       : { dueDate: date(body.dueDate) }),
     ...(notes === undefined ? {} : { notes }),
+    ...(body.periodKind == null ? {} : { periodKind: periodKind(body.periodKind) }),
   };
 }

@@ -42,6 +42,7 @@ import {
   unitLabel,
 } from "../utils/format";
 import { bagLabel } from "../utils/packaging";
+import { PERIOD_KIND_OPTIONS, type PeriodKind } from "../utils/invoice-period";
 import { PaymentReminderButton } from "../invoices/PaymentReminderButton";
 import { askConfirm, showNotice } from "../ui/dialogs";
 import { BagDetailToggle } from "../sales/BagDetailToggle";
@@ -67,6 +68,7 @@ export function SalesDetailPage() {
     [newDeliveryDate, setNewDeliveryDate] = useState(todayLocal()),
     [draftIssueDate, setDraftIssueDate] = useState(todayLocal()),
     [draftDueDate, setDraftDueDate] = useState(""),
+    [draftPeriodKind, setDraftPeriodKind] = useState<PeriodKind>("single"),
     [draftStartDate, setDraftStartDate] = useState(""),
     [draftEndDate, setDraftEndDate] = useState(""),
     [draftDeliveryDates, setDraftDeliveryDates] = useState<string[]>([]),
@@ -128,6 +130,8 @@ export function SalesDetailPage() {
     const current = documentQuery.data as Invoice;
     setDraftIssueDate(current.issueDate);
     setDraftDueDate(current.dueDate ?? "");
+    // Facturas anteriores al selector (sin tipo): con periodo se mostraban como quincenales.
+    setDraftPeriodKind(current.periodKind ?? (current.operationStartDate && current.operationEndDate ? "fortnightly" : "single"));
     setDraftStartDate(current.operationStartDate ?? "");
     setDraftEndDate(current.operationEndDate ?? "");
     setDraftDeliveryDates(current.deliveryDates);
@@ -199,6 +203,7 @@ export function SalesDetailPage() {
       invoicesApi.update(id, {
         issueDate: draftIssueDate,
         dueDate: draftDueDate || null,
+        periodKind: draftPeriodKind,
         operationStartDate: draftStartDate || null,
         operationEndDate: draftEndDate || null,
         deliveryDates: draftDeliveryDates,
@@ -387,6 +392,14 @@ export function SalesDetailPage() {
             <p>
               <strong>Fecha de emisión:</strong> {invoiceItem.issueDate}
             </p>
+            <p>
+              <strong>Tipo:</strong>{" "}
+              {PERIOD_KIND_OPTIONS.find(
+                (option) =>
+                  option.value ===
+                  (invoiceItem.periodKind ?? (invoiceItem.operationStartDate && invoiceItem.operationEndDate ? "fortnightly" : "single")),
+              )?.label ?? "Única"}
+            </p>
             {invoiceItem.operationStartDate && (
               <p>
                 <strong>Periodo:</strong> {invoiceItem.operationStartDate} —{" "}
@@ -568,6 +581,17 @@ export function SalesDetailPage() {
                   onChange={(e) => setDraftDueDate(e.target.value)}
                 />
               </div>
+              <SelectField
+                label="Tipo de factura"
+                value={draftPeriodKind}
+                onChange={(e) => setDraftPeriodKind(e.target.value as PeriodKind)}
+              >
+                {PERIOD_KIND_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </SelectField>
               <div className="form-grid">
                 <Field
                   label="Operaciones desde"

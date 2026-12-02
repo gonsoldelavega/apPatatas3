@@ -41,8 +41,10 @@ test("contactos validan claves, formatos y dirección estructurada", () => {
       .invoicePeriodMode,
     "fortnightly",
   );
+  for (const mode of ["manual", "weekly", "monthly"] as const)
+    assert.equal(validateContactPatch({ invoicePeriodMode: mode }).invoicePeriodMode, mode);
   assert.throws(() =>
-    validateContactPatch({ invoicePeriodMode: "monthly" }),
+    validateContactPatch({ invoicePeriodMode: "yearly" }),
   );
 });
 

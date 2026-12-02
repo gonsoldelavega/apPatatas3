@@ -1,5 +1,7 @@
 export type ContactType = "customer" | "supplier" | "both";
-export type InvoicePeriodMode = "manual" | "fortnightly";
+export type InvoicePeriodMode = "manual" | "weekly" | "fortnightly" | "monthly";
+/** Tipo de factura según su periodo. */
+export type InvoicePeriodKind = "single" | "weekly" | "fortnightly" | "monthly";
 export type ProductUnit = "kg" | "g" | "unit" | "box" | "custom";
 export type PackageKind = "none" | "bag" | "box" | "sack" | "tray" | "custom";
 export type ImportEntityType =
@@ -388,6 +390,8 @@ export interface Invoice {
   series: string;
   issueDate: string;
   dueDate: string | null;
+  /** null en facturas antiguas (se muestran como hasta ahora). */
+  periodKind?: InvoicePeriodKind | null;
   operationStartDate: string | null;
   operationEndDate: string | null;
   deliveryDates: string[];

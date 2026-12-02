@@ -15,6 +15,7 @@ import type {
   ImportColumnDetection,
   ImportMapping,
   Invoice,
+  InvoicePeriodKind,
   TaxProfile,
   TaxForecast,
   Page,
@@ -317,6 +318,7 @@ export const invoicesApi = {
     issueDate: string;
     notes?: string | null;
     dueDate?: string | null;
+    periodKind?: InvoicePeriodKind | null;
     operationStartDate?: string | null;
     operationEndDate?: string | null;
     deliveryDates?: string[];
@@ -332,6 +334,7 @@ export const invoicesApi = {
     deliveryNoteIds: string[];
     series: string;
     issueDate: string;
+    periodKind?: InvoicePeriodKind;
   }) =>
     apiClient.request<Invoice>("/invoices/from-delivery-notes", {
       method: "POST",
@@ -386,6 +389,7 @@ export const invoicesApi = {
         | "issueDate"
         | "dueDate"
         | "notes"
+        | "periodKind"
         | "operationStartDate"
         | "operationEndDate"
         | "deliveryDates"
