@@ -28,6 +28,18 @@ async function createDocument(extractedData: Record<string, unknown>) {
   return result.rows[0]!.id;
 }
 
+/** Documento subido a mano con «Registrar compra» (archiveDocument): estado «uploaded» y sin clasificación automática. */
+async function createArchivedDocument() {
+  const result = await database.pool.query<{ id: string }>(
+    `insert into documents(
+       company_id,kind,status,original_filename,storage_key,mime_type,byte_size,sha256,uploaded_by,extracted_data
+     ) values($1,'purchase_invoice','uploaded','image.jpg',$2,'image/jpeg',3241381,$3,$4,'{}'::jsonb)
+     returning id`,
+    [companyId, `integration/${crypto.randomUUID()}.jpg`, crypto.randomUUID().replaceAll("-", "").padEnd(64, "0").slice(0, 64), userId],
+  );
+  return result.rows[0]!.id;
+}
+
 async function insertPurchase(documentId: string | null) {
   return database.pool.query(
     `insert into purchase_invoices(
@@ -179,4 +191,21 @@ test("una compra confirmada puede darse de baja sin destruir su documento", asyn
     database.pool.query(`update purchase_invoices set notes='no permitido' where id=$1`, [purchaseId]),
     /Deleted purchases are immutable/i,
   );
+});
+
+test("una foto o PDF que el usuario archiva a mano sí se puede adjuntar a su compra", async () => {
+  const documentId = await createArchivedDocument();
+  const created = await insertPurchase(documentId);
+  assert.equal(created.rowCount, 1);
+});
+
+test("un documento archivado a mano deja de valer en cuanto la automatización lo reclasifica como no elegible", async () => {
+  const documentId = await createArchivedDocument();
+  await database.pool.query(
+    `update documents set status='needs_review',
+       extracted_data='{"documentType":"bank_transfer_receipt","classificationConfidence":0.99,"purchaseEligible":false}'::jsonb
+     where id=$1`,
+    [documentId],
+  );
+  await assert.rejects(insertPurchase(documentId), /not an eligible supplier invoice/i);
 });
