@@ -6,6 +6,7 @@ import { Link, useNavigate } from "react-router-dom";
 import type { ProductUnit, PurchaseLineInput } from "../api/types";
 import { contactsApi, financeApi, productsApi } from "../api/services";
 import { apiClient, ApiError } from "../api/client";
+import { retryAfterSessionRenewal } from "../api/retry-renewed-write";
 import { Button } from "../ui/Button";
 import { Field } from "../ui/Field";
 import { SelectField } from "../ui/SelectField";
@@ -178,17 +179,18 @@ export function PurchaseFormPage() {
     mutationFn: async () => {
       let linkedDocumentId = documentId;
       if (documentFile && !linkedDocumentId) {
-        const archived = await apiClient.request<ArchivedDocument>(
-          "/purchase-documents/archive",
-          {
+        const contentBase64 = await encoded(documentFile);
+        // Si la sesión se renueva justo al subir el archivo, se repite una vez (como al guardar la compra).
+        const archived = await retryAfterSessionRenewal(() =>
+          apiClient.request<ArchivedDocument>("/purchase-documents/archive", {
             method: "POST",
             body: JSON.stringify({
               filename: documentFile.name,
               mimeType: mimeFor(documentFile),
-              contentBase64: await encoded(documentFile),
+              contentBase64,
             }),
-            timeoutMs: 30_000,
-          },
+            timeoutMs: 60_000,
+          }),
         );
         linkedDocumentId = archived.id;
         setDocumentId(archived.id);
@@ -234,7 +236,10 @@ export function PurchaseFormPage() {
       return "Hay un dato con formato incorrecto. Revisa fecha, cantidad, coste, IVA y el adjunto.";
     if (error.code === "request_timeout" || error.code === "network_error")
       return "No se pudo conectar. Tus datos siguen en pantalla; comprueba la conexión y vuelve a guardar.";
-    return "No se pudo guardar la compra. Tus datos siguen en pantalla; vuelve a intentarlo.";
+    if (error.code === "payload_too_large")
+      return "El archivo adjunto pesa demasiado (máximo 10 MB). Quítalo y sube una foto más pequeña o un PDF.";
+    // El código técnico ayuda a localizar el fallo si se repite.
+    return `No se pudo guardar la compra (${error.status || "sin respuesta"} · ${error.code}). Tus datos siguen en pantalla; vuelve a intentarlo.`;
   })();
 
   useEffect(() => {
