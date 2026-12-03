@@ -686,3 +686,19 @@
 .deliverer-filter { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; }
 .deliverer-filter button { min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); font: inherit; cursor: pointer; }
 .deliverer-filter button[aria-pressed="true"] { background: var(--deep-2, #14213d); color: #fff; border-color: transparent; font-weight: 600; }
+
+/* Corregir un pedido y lo hecho */
+.order-line__adjust { display: grid; gap: 10px; padding: 12px; margin-top: 6px; border: 1px dashed var(--line); border-radius: 12px; background: var(--surface-soft); }
+.order-line__adjust label { display: grid; gap: 4px; font-size: 0.82rem; color: var(--muted); }
+.order-line__adjust input { min-height: 44px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; padding: 0 10px; }
+.order-editor { margin: 10px 0; }
+.order-editor h3 { margin: 6px 0 0; font-size: 1rem; }
+
+/* Pedidos agrupados por fecha de entrega y cliente */
+.order-day { display: grid; gap: 10px; margin-bottom: 18px; }
+.order-day__title { margin: 6px 0 0; font-size: 1rem; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.order-day__title small { color: var(--muted); font-weight: 400; font-size: 0.8rem; }
+.order-day__title.is-late { color: var(--error); }
+.order-client { display: grid; gap: 10px; }
+.order-client__title { margin: 4px 0 0; font-size: 0.92rem; color: var(--muted); font-weight: 600; }
+.order-client__title small { font-weight: 400; }

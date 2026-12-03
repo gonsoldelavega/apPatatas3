@@ -11,6 +11,7 @@ import { validateNote, type NotesService } from "./notes.js";
 import {
   validateOrderCreate,
   validateOrderLine,
+  validateOrderLinePatch,
   validateOrderPatch,
   validateProgress,
   type OrdersService,
@@ -104,6 +105,12 @@ export function createWorkspaceRoutes(auth: AuthApplication, services: Workspace
     }
     if ((match = path.match(/^\/orders\/([^/]+)\/lines$/)) && method === "POST") {
       return json(response, 201, await orders.addLine(identity, idOf(match[1]), validateOrderLine(await readJson(request)))), true;
+    }
+    if ((match = path.match(/^\/orders\/([^/]+)\/reopen$/)) && method === "POST") {
+      return json(response, 200, await orders.reopen(identity, idOf(match[1]))), true;
+    }
+    if ((match = path.match(/^\/orders\/([^/]+)\/lines\/([^/]+)$/)) && method === "PATCH") {
+      return json(response, 200, await orders.updateLine(identity, idOf(match[1]), idOf(match[2]), validateOrderLinePatch(await readJson(request)))), true;
     }
     if ((match = path.match(/^\/orders\/([^/]+)\/lines\/([^/]+)$/)) && method === "DELETE") {
       return json(response, 200, await orders.removeLine(identity, idOf(match[1]), idOf(match[2]))), true;

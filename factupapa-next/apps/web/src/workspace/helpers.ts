@@ -77,3 +77,41 @@ export function monthRange(month: string): { from: string; to: string } {
   const last = new Date(Date.UTC(year, number, 0)).getUTCDate();
   return { from: `${month}-01`, to: `${month}-${String(last).padStart(2, "0")}` };
 }
+
+export interface OrderGroup<T> {
+  /** Fecha de entrega (AAAA-MM-DD) o null si no tiene. */
+  date: string | null;
+  clients: Array<{ contactId: string; name: string; orders: T[] }>;
+}
+
+/**
+ * Agrupa los pedidos por fecha de entrega (la más próxima primero, sin fecha al final) y, dentro de cada fecha,
+ * por cliente (orden alfabético). Los pedidos de un mismo cliente y día quedan juntos.
+ */
+export function groupOrders<T extends { dueDate: string | null; contactId: string; contactName: string }>(orders: T[]): Array<OrderGroup<T>> {
+  const byDate = new Map<string | null, Map<string, { contactId: string; name: string; orders: T[] }>>();
+  for (const order of orders) {
+    const date = order.dueDate ?? null;
+    let clients = byDate.get(date);
+    if (!clients) byDate.set(date, (clients = new Map()));
+    let client = clients.get(order.contactId);
+    if (!client) clients.set(order.contactId, (client = { contactId: order.contactId, name: order.contactName, orders: [] }));
+    client.orders.push(order);
+  }
+  return [...byDate.entries()]
+    .sort(([a], [b]) => (a === b ? 0 : a === null ? 1 : b === null ? -1 : a < b ? -1 : 1))
+    .map(([date, clients]) => ({
+      date,
+      clients: [...clients.values()].sort((a, b) => a.name.localeCompare(b.name, "es", { sensitivity: "base" })),
+    }));
+}
+
+const WEEKDAYS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+const MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+
+/** «Jueves 4 dic» */
+export function longDayLabel(isoDate: string): string {
+  const [year = 0, month = 1, day = 1] = isoDate.split("-").map(Number);
+  const weekday = WEEKDAYS[new Date(Date.UTC(year, month - 1, day)).getUTCDay()]!;
+  return `${weekday.charAt(0).toUpperCase()}${weekday.slice(1)} ${day} ${MONTHS[month - 1]}`;
+}

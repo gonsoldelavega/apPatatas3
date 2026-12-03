@@ -45,6 +45,8 @@ export interface OrderProgressEvent {
   unit: OrderUnit;
   delta: string;
   doneAfter: string;
+  /** Motivo de una corrección (opcional). */
+  note: string | null;
   createdByName: string;
   createdAt: string;
 }
@@ -159,11 +161,12 @@ export function validateOrderCreate(body: Record<string, unknown>): OrderCreate 
   };
 }
 
-export type OrderPatch = { dueDate?: string | null; notes?: string | null; deliverer?: Deliverer | null };
+export type OrderPatch = { contactId?: string; dueDate?: string | null; notes?: string | null; deliverer?: Deliverer | null };
 
 export function validateOrderPatch(body: Record<string, unknown>): OrderPatch {
-  assertAllowedKeys(body, ["dueDate", "notes", "deliverer"], true);
+  assertAllowedKeys(body, ["contactId", "dueDate", "notes", "deliverer"], true);
   const result: OrderPatch = {};
+  if (body.contactId !== undefined) result.contactId = uuidValue(body.contactId);
   const deliverer = optionalDeliverer(body.deliverer);
   if (deliverer !== undefined) result.deliverer = deliverer;
   const dueDate = optionalDate(body.dueDate);
@@ -173,11 +176,37 @@ export function validateOrderPatch(body: Record<string, unknown>): OrderPatch {
   return result;
 }
 
-export type ProgressInput = { delta: string } | { done: string };
+export interface OrderLinePatch {
+  quantity?: string;
+  description?: string;
+  unit?: OrderUnit;
+  productId?: string | null;
+}
+
+/** Corrige una línea ya apuntada: cantidad pedida, descripción, unidad o producto. */
+export function validateOrderLinePatch(body: Record<string, unknown>): OrderLinePatch {
+  assertAllowedKeys(body, ["quantity", "description", "unit", "productId"], true);
+  const result: OrderLinePatch = {};
+  if (body.quantity !== undefined) result.quantity = positiveDecimal(body.quantity, 9, 3);
+  if (body.description !== undefined) {
+    const description = optionalTextValue(body.description, 200);
+    if (!description) throw new HttpError("invalid_request", 400);
+    result.description = description;
+  }
+  if (body.unit !== undefined) {
+    if (typeof body.unit !== "string" || !UNITS.includes(body.unit as OrderUnit)) throw new HttpError("invalid_request", 400);
+    result.unit = body.unit as OrderUnit;
+  }
+  if (body.productId !== undefined) result.productId = body.productId === null ? null : uuidValue(body.productId);
+  if (!Object.keys(result).length) throw new HttpError("invalid_request", 400);
+  return result;
+}
+
+export type ProgressInput = ({ delta: string } | { done: string }) & { note?: string | null };
 
 /** `delta` suma o resta (corrección); `done` fija el total hecho. Exactamente uno de los dos. */
 export function validateProgress(body: Record<string, unknown>): ProgressInput {
-  assertAllowedKeys(body, ["delta", "done"], true);
+  assertAllowedKeys(body, ["delta", "done", "note"], true);
   if ((body.delta === undefined) === (body.done === undefined)) throw new HttpError("invalid_request", 400);
   const read = (value: unknown, allowNegative: boolean): string => {
     const text = (typeof value === "number" ? String(value) : value) as unknown;
@@ -186,7 +215,8 @@ export function validateProgress(body: Record<string, unknown>): ProgressInput {
     if (!(allowNegative ? /^-?\d{1,9}(\.\d{1,3})?$/ : /^\d{1,9}(\.\d{1,3})?$/).test(normalized)) throw new HttpError("invalid_request", 400);
     return normalized;
   };
-  return body.delta !== undefined ? { delta: read(body.delta, true) } : { done: read(body.done, false) };
+  const note = optionalTextValue(body.note, 120) ?? null;
+  return body.delta !== undefined ? { delta: read(body.delta, true), note } : { done: read(body.done, false), note };
 }
 
 export class OrdersService {
@@ -211,7 +241,7 @@ export class OrdersService {
       items: (
         await client.query<Order>(
           `${orderSelect} ${where.length ? `where ${where.join(" and ")}` : ""}
-           order by o.due_date nulls last, o.created_at desc limit $${values.length}`,
+           order by o.due_date nulls last, lower(coalesce(c.trade_name, c.legal_name)), o.contact_id, o.created_at limit $${values.length}`,
           values,
         )
       ).rows.map(normalizeOrder),
@@ -289,9 +319,15 @@ export class OrdersService {
 
   async update(identity: SessionIdentity, id: string, patch: OrderPatch): Promise<Order> {
     return withTenantTransaction(this.pool, identity, async (client) => {
-      await this.requireOpen(client, id);
+      await this.requireEditable(client, id);
       const sets: string[] = [];
       const values: unknown[] = [id];
+      if (patch.contactId !== undefined) {
+        const contact = await client.query("select 1 from contacts where id = $1", [patch.contactId]);
+        if (!contact.rowCount) throw new HttpError("not_found", 404);
+        values.push(patch.contactId);
+        sets.push(`contact_id = $${values.length}`);
+      }
       if (patch.dueDate !== undefined) {
         values.push(patch.dueDate);
         sets.push(`due_date = $${values.length}`);
@@ -312,19 +348,79 @@ export class OrdersService {
 
   async addLine(identity: SessionIdentity, orderId: string, line: OrderLineInput): Promise<Order> {
     return withTenantTransaction(this.pool, identity, async (client) => {
-      await this.requireOpen(client, orderId);
+      await this.requireEditable(client, orderId);
       const next = await client.query<{ position: number }>(
         "select coalesce(max(position), 0) + 1 as position from customer_order_lines where order_id = $1",
         [orderId],
       );
       await this.insertLine(client, identity, orderId, line, next.rows[0]!.position);
+      await this.refreshStatus(client, orderId);
       return this.load(client, orderId, true);
+    });
+  }
+
+  /** Corrige una línea: cantidad pedida (nunca por debajo de lo ya hecho), descripción, unidad o producto. */
+  async updateLine(identity: SessionIdentity, orderId: string, lineId: string, patch: OrderLinePatch): Promise<Order> {
+    return withTenantTransaction(this.pool, identity, async (client) => {
+      await this.requireEditable(client, orderId);
+      const line = (
+        await client.query<{ done: string; productId: string | null; description: string }>(
+          `select quantity_done::text done, product_id "productId", description
+             from customer_order_lines where id = $1 and order_id = $2 for update`,
+          [lineId, orderId],
+        )
+      ).rows[0];
+      if (!line) throw new HttpError("not_found", 404);
+      const sets: string[] = [];
+      const values: unknown[] = [lineId];
+      if (patch.quantity !== undefined) {
+        if (toMilli(patch.quantity) < toMilli(line.done)) throw new HttpError("invalid_request", 400);
+        values.push(patch.quantity);
+        sets.push(`quantity_ordered = $${values.length}::numeric`);
+      }
+      if (patch.unit !== undefined) {
+        values.push(patch.unit);
+        sets.push(`unit = $${values.length}`);
+      }
+      if (patch.productId !== undefined) {
+        let name: string | undefined;
+        if (patch.productId) {
+          const product = (await client.query<{ name: string }>("select name from products where id = $1", [patch.productId])).rows[0];
+          if (!product) throw new HttpError("not_found", 404);
+          name = product.name;
+        }
+        values.push(patch.productId);
+        sets.push(`product_id = $${values.length}`);
+        if (patch.description === undefined && name) {
+          values.push(name.slice(0, 200));
+          sets.push(`description = $${values.length}`);
+        }
+      }
+      if (patch.description !== undefined) {
+        values.push(patch.description.slice(0, 200));
+        sets.push(`description = $${values.length}`);
+      }
+      await client.query(`update customer_order_lines set ${sets.join(", ")} where id = $1`, values);
+      await this.refreshStatus(client, orderId);
+      return this.load(client, orderId, true);
+    });
+  }
+
+  /** Reabre un pedido cancelado (por haberlo cancelado sin querer o porque al final sí se hace). */
+  async reopen(identity: SessionIdentity, id: string): Promise<Order> {
+    return withTenantTransaction(this.pool, identity, async (client) => {
+      const order = (await client.query<{ status: string }>("select status from customer_orders where id = $1 for update", [id])).rows[0];
+      if (!order) throw new HttpError("not_found", 404);
+      if (order.status !== "cancelled") throw new HttpError("conflict", 409);
+      await client.query("update customer_orders set status = 'open', cancelled_at = null, completed_at = null where id = $1", [id]);
+      await this.refreshStatus(client, id);
+      return this.load(client, id, true);
     });
   }
 
   async removeLine(identity: SessionIdentity, orderId: string, lineId: string): Promise<Order> {
     return withTenantTransaction(this.pool, identity, async (client) => {
-      await this.requireOpen(client, orderId);
+      await this.requireEditable(client, orderId);
       const line = (
         await client.query<{ quantity_done: string }>(
           "select quantity_done::text from customer_order_lines where id = $1 and order_id = $2 for update",
@@ -362,9 +458,9 @@ export class OrdersService {
       if (target !== current) {
         await client.query("update customer_order_lines set quantity_done = $2::numeric where id = $1", [lineId, fromMilli(target)]);
         await client.query(
-          `insert into customer_order_progress (company_id, order_line_id, delta, done_after, created_by_user_id, created_by_name)
-           values ($1, $2, $3::numeric, $4::numeric, $5, $6)`,
-          [identity.companyId, lineId, fromMilli(target - current), fromMilli(target), identity.userId, actorName(identity)],
+          `insert into customer_order_progress (company_id, order_line_id, delta, done_after, created_by_user_id, created_by_name, note)
+           values ($1, $2, $3::numeric, $4::numeric, $5, $6, $7)`,
+          [identity.companyId, lineId, fromMilli(target - current), fromMilli(target), identity.userId, actorName(identity), input.note ?? null],
         );
         await this.refreshStatus(client, orderId);
       }
@@ -394,6 +490,13 @@ export class OrdersService {
     );
   }
 
+  /** Se puede editar un pedido abierto o ya hecho; uno cancelado hay que reabrirlo antes. */
+  private async requireEditable(client: PoolClient, id: string): Promise<void> {
+    const row = (await client.query<{ status: string }>("select status from customer_orders where id = $1 for update", [id])).rows[0];
+    if (!row) throw new HttpError("not_found", 404);
+    if (row.status === "cancelled") throw new HttpError("conflict", 409);
+  }
+
   private async requireOpen(client: PoolClient, id: string): Promise<void> {
     const row = (await client.query<{ status: string }>("select status from customer_orders where id = $1 for update", [id])).rows[0];
     if (!row) throw new HttpError("not_found", 404);
@@ -419,7 +522,7 @@ export class OrdersService {
     if (withHistory) {
       const history = await client.query<OrderProgressEvent>(
         `select p.order_line_id "lineId", l.description, l.unit, p.delta::text delta, p.done_after::text "doneAfter",
-                p.created_by_name "createdByName", p.created_at::text "createdAt"
+                p.note, p.created_by_name "createdByName", p.created_at::text "createdAt"
            from customer_order_progress p
            join customer_order_lines l on l.company_id = p.company_id and l.id = p.order_line_id
           where l.order_id = $1 order by p.created_at desc, p.id desc limit 100`,

@@ -192,13 +192,14 @@ const stockCtes = `purchase_entries as(
   from(
     select il.product_id,il.quantity,il.unit,i.issued_at from invoice_lines il join invoices i on i.id=il.invoice_id and i.status='issued' and i.source_type='manual'
     union all select dl.product_id,dl.quantity,dl.unit,d.issued_at from delivery_note_lines dl join delivery_notes d on d.id=dl.delivery_note_id and d.status in('issued','invoiced')
-  )l join products p on p.id=l.product_id join fridge_stock f on f.product_id=l.product_id and f.location='local' and l.issued_at>f.counted_at group by l.product_id
+  )l join products p on p.id=l.product_id join(select product_id,max(counted_at)counted_at from fridge_stock group by product_id)f on f.product_id=l.product_id and l.issued_at>f.counted_at group by l.product_id
 ),fridge_now as(
-  -- Dos neveras: las ventas emitidas descuentan de la del local (de donde se reparte); la del garaje es reserva
-  -- que se recuenta a mano. La cantidad que se usa en el resto de la app es la suma de las dos.
+  -- Dos neveras con las mismas patatas (local y garaje): las ventas emitidas después del último recuento descuentan
+  -- del total, primero del garaje (de donde salen a entregar) y lo que falte, del local. Al contar una nevera se
+  -- guarda también el recuento estimado de la otra (ver setFridgeStock), así que ambas comparten fecha de recuento.
   select p.product_id,
-    greatest(0,coalesce(lf.quantity,0)-coalesce(fs.qty,0))local_quantity,
-    coalesce(gf.quantity,0)garage_quantity,
+    greatest(0,coalesce(lf.quantity,0)-greatest(0,coalesce(fs.qty,0)-coalesce(gf.quantity,0)))local_quantity,
+    greatest(0,coalesce(gf.quantity,0)-coalesce(fs.qty,0))garage_quantity,
     greatest(lf.counted_at,gf.counted_at)counted_at
   from(select distinct product_id from fridge_stock)p
     left join fridge_stock lf on lf.product_id=p.product_id and lf.location='local'
@@ -1462,12 +1463,20 @@ export class FinanceService {
     return withTenantTransaction(this.pool, i, async (c) => {
       const product = await c.query(`select id from products where id=$1 and is_active`, [x.productId]);
       if (!product.rowCount) throw new HttpError("not_found", 404);
-      await c.query(
-        `insert into fridge_stock(company_id,product_id,location,quantity,counted_at,note,updated_by_user_id)
+      // Las dos neveras comparten fecha de recuento: antes de cambiar una, se guarda la estimación actual de la otra
+      // (su recuento menos lo vendido desde entonces) para que las ventas posteriores se descuenten del total.
+      const other: FridgeLocation = location === "local" ? "garage" : "local";
+      const current = (
+        await c.query(
+          `with ${stockCtes} select coalesce(fridge_local_quantity,0)::text local,coalesce(fridge_garage_quantity,0)::text garage from stock_rows where id=$1`,
+          [x.productId],
+        )
+      ).rows[0] as { local: string; garage: string } | undefined;
+      const upsert = `insert into fridge_stock(company_id,product_id,location,quantity,counted_at,note,updated_by_user_id)
          values($1,$2,$6,$3,now(),$4,$5)
-         on conflict(company_id,product_id,location) do update set quantity=excluded.quantity,counted_at=now(),note=excluded.note,updated_by_user_id=excluded.updated_by_user_id`,
-        [i.companyId, x.productId, x.quantity, x.note, i.userId, location],
-      );
+         on conflict(company_id,product_id,location) do update set quantity=excluded.quantity,counted_at=now(),note=excluded.note,updated_by_user_id=excluded.updated_by_user_id`;
+      await c.query(upsert, [i.companyId, x.productId, x.quantity, x.note, i.userId, location]);
+      await c.query(upsert, [i.companyId, x.productId, other === "garage" ? (current?.garage ?? "0") : (current?.local ?? "0"), null, i.userId, other]);
       await recordAudit(c, {
         companyId: i.companyId,
         actorUserId: i.userId,

@@ -442,5 +442,21 @@ test("la nevera tiene dos sitios: local y garaje; el total es la suma y cada uno
   assert.equal((await call("POST", "/stock/potato/fridge", masterToken, { productId, quantity: "1", mode: "set", location: "sotano" })).status, 400);
   // El maestro también puede contarlas desde Stock.
   assert.equal((await call("POST", "/stock/fridge", masterToken, { productId, quantity: "3", location: "garage" })).status, 200);
-  assert.equal(Number((await overview()).fridgeGarageKg), 3);
+  state = await overview();
+  assert.equal(Number(state.fridgeGarageKg), 3);
+  assert.equal(Number(state.fridgeLocalKg), 12, "contar el garaje no cambia el local");
+
+  // Son las mismas patatas: lo que se entrega después sale del total, primero del garaje y lo que falte del local.
+  const sale = await json<{ id: string }>(await call("POST", "/delivery-notes", masterToken, { contactId: customerId, series: "A", issueDate: "2026-11-25" }));
+  assert.equal((await call("POST", `/delivery-notes/${sale.id}/lines`, masterToken, { productId, quantity: "5" })).status, 201);
+  assert.equal((await call("POST", `/delivery-notes/${sale.id}/issue`, masterToken)).status, 200);
+  state = await overview();
+  assert.equal(Number(state.fridgeKg), 10, "15 - 5");
+  assert.equal(Number(state.fridgeGarageKg), 0, "el garaje se vacía primero");
+  assert.equal(Number(state.fridgeLocalKg), 10, "y los 2 kg que faltaban salen del local");
+  // Después de contar una nevera, la otra conserva su cantidad actual.
+  assert.equal((await call("POST", "/stock/potato/fridge", masterToken, { productId, quantity: "4", mode: "add", location: "garage" })).status, 200);
+  state = await overview();
+  assert.equal(Number(state.fridgeGarageKg), 4);
+  assert.equal(Number(state.fridgeLocalKg), 10);
 });

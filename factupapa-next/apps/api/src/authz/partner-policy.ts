@@ -99,6 +99,8 @@ const rules: Rule[] = [
   { methods: GET, pattern: /^\/team\/welcome$/, decide: () => plain },
   // Stock de patata y nevera: los socios lo rellenan en cada tirada o compra (sin costes ni márgenes).
   { methods: GET, pattern: /^\/stock\/potato$/, decide: () => plain },
+  // Estadísticas semanales (incluye márgenes estimados): el propietario decidió que las vean también los socios.
+  { methods: GET, pattern: /^\/stats\/weekly$/, decide: () => plain },
   { methods: ["POST"], pattern: /^\/stock\/potato\/level$/, decide: () => plain },
   { methods: ["POST"], pattern: /^\/stock\/potato\/fridge$/, decide: () => plain },
   { methods: GET, pattern: /^\/stock\/fridge-lines$/, decide: () => plain },
@@ -171,8 +173,8 @@ const rules: Rule[] = [
   { methods: ["GET", "POST"], pattern: /^\/orders$/, decide: () => plain },
   { methods: ["GET"], pattern: /^\/orders\/delivery-day$/, decide: () => plain },
   { methods: ["GET", "PATCH"], pattern: new RegExp(`^/orders/${UUID}$`), decide: () => plain },
-  { methods: ["POST"], pattern: new RegExp(`^/orders/${UUID}/(?:cancel|lines)$`), decide: () => plain },
-  { methods: ["DELETE"], pattern: new RegExp(`^/orders/${UUID}/lines/${UUID}$`), decide: () => plain },
+  { methods: ["POST"], pattern: new RegExp(`^/orders/${UUID}/(?:cancel|lines|reopen)$`), decide: () => plain },
+  { methods: ["PATCH", "DELETE"], pattern: new RegExp(`^/orders/${UUID}/lines/${UUID}$`), decide: () => plain },
   { methods: ["POST"], pattern: new RegExp(`^/orders/${UUID}/lines/${UUID}/progress$`), decide: () => plain },
   { methods: GET, pattern: /^\/ledger\/(?:summary|entries|settings)$/, decide: () => plain },
   { methods: ["POST"], pattern: /^\/ledger\/(?:entries|settle)$/, decide: () => plain },

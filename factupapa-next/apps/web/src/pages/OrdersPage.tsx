@@ -6,12 +6,15 @@ import { ordersApi } from "../api/workspace";
 import { EmptyState } from "../ui/EmptyState";
 import { NewOrderForm } from "../workspace/NewOrderForm";
 import { OrderCard } from "../workspace/OrderCard";
+import { groupOrders, longDayLabel } from "../workspace/helpers";
+import { todayLocal } from "../utils/format";
 
 export function OrdersPage() {
-  const [tab, setTab] = useState<"open" | "completed">("open");
+  const [tab, setTab] = useState<"open" | "completed" | "cancelled">("open");
   const [creating, setCreating] = useState(false);
   const orders = useQuery({ queryKey: ["orders", tab], queryFn: () => ordersApi.list(tab) });
   const items = orders.data?.items ?? [];
+  const today = todayLocal();
 
   return (
     <div className="page workspace-page">
@@ -41,6 +44,9 @@ export function OrdersPage() {
         <button type="button" role="tab" aria-selected={tab === "completed"} className={tab === "completed" ? "active" : ""} onClick={() => setTab("completed")}>
           Hechos
         </button>
+        <button type="button" role="tab" aria-selected={tab === "cancelled"} className={tab === "cancelled" ? "active" : ""} onClick={() => setTab("cancelled")}>
+          Cancelados
+        </button>
       </div>
 
       {orders.isLoading ? (
@@ -54,14 +60,42 @@ export function OrdersPage() {
         </div>
       ) : items.length === 0 ? (
         <EmptyState
-          title={tab === "open" ? "No hay pedidos pendientes" : "Aún no hay pedidos hechos"}
-          description={tab === "open" ? "Cuando un bar pida patatas, apúntalo aquí con «Nuevo»." : "Los pedidos completos aparecerán aquí."}
+          title={tab === "open" ? "No hay pedidos pendientes" : tab === "completed" ? "Aún no hay pedidos hechos" : "No hay pedidos cancelados"}
+          description={
+            tab === "open"
+              ? "Cuando un bar pida patatas, apúntalo aquí con «Nuevo»."
+              : tab === "completed"
+                ? "Los pedidos completos aparecerán aquí. Se pueden seguir corrigiendo."
+                : "Los pedidos cancelados se pueden reabrir desde aquí."
+          }
         />
       ) : (
         <div className="order-list">
-          {items.map((order) => (
-            <OrderCard key={order.id} order={order} />
-          ))}
+          {groupOrders(items).map((group) => {
+            const count = group.clients.reduce((sum, client) => sum + client.orders.length, 0);
+            const late = tab === "open" && group.date !== null && group.date < today;
+            return (
+              <section key={group.date ?? "sin-fecha"} className="order-day" aria-label={group.date ? longDayLabel(group.date) : "Sin fecha de entrega"}>
+                <h2 className={`order-day__title${late ? " is-late" : ""}`}>
+                  {group.date ? longDayLabel(group.date) : "Sin fecha de entrega"}
+                  {late ? " · atrasado" : group.date === today ? " · hoy" : ""}
+                  <small>{count === 1 ? "1 pedido" : `${count} pedidos`}</small>
+                </h2>
+                {group.clients.map((client) => (
+                  <div key={client.contactId} className="order-client">
+                    {client.orders.length > 1 && (
+                      <h3 className="order-client__title">
+                        {client.name} <small>{client.orders.length} pedidos</small>
+                      </h3>
+                    )}
+                    {client.orders.map((order) => (
+                      <OrderCard key={order.id} order={order} />
+                    ))}
+                  </div>
+                ))}
+              </section>
+            );
+          })}
         </div>
       )}
     </div>

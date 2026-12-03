@@ -178,6 +178,56 @@ test("el pedido dice quién lo reparte (Irene o Roberto), se cambia y se quita; 
   assert.equal((await call("POST", `/orders/${created.id}/cancel`, partnerToken)).status, 200);
 });
 
+test("un pedido se puede corregir entero: cliente, fecha, líneas y lo hecho, también el ya completado, y reabrir uno cancelado", async () => {
+  const created = await read(
+    await call("POST", "/orders", ownerToken, {
+      contactId: customerId,
+      dueDate: "2026-11-15",
+      lines: [{ description: "Patata pelada 2,5 kg", unit: "bolsa", quantity: "10" }],
+    }),
+  );
+  const lineId = created.lines[0].id;
+  // Cambiar la fecha y las notas, y la cantidad pedida de la línea.
+  let order = await read(await call("PATCH", `/orders/${created.id}`, ownerToken, { dueDate: "2026-11-16", notes: "Cambio de día" }));
+  assert.equal(order.dueDate, "2026-11-16");
+  order = await read(await call("PATCH", `/orders/${created.id}/lines/${lineId}`, ownerToken, { quantity: "12", description: "Patata pelada 2,5 kg (gajo)" }));
+  assert.equal(order.lines[0].quantityOrdered, "12");
+  assert.equal(order.lines[0].description, "Patata pelada 2,5 kg (gajo)");
+  // Se entrega todo y el pedido se completa; aun así se puede corregir.
+  order = await read(await call("POST", `/orders/${created.id}/lines/${lineId}/progress`, ownerToken, { done: "12" }));
+  assert.equal(order.status, "completed");
+  // Se llevaron una bolsa a otro sitio: baja 1 con su motivo y el pedido vuelve a pendiente.
+  order = await read(await call("POST", `/orders/${created.id}/lines/${lineId}/progress`, ownerToken, { delta: "-1", note: "Se la llevó otro bar" }));
+  assert.equal(order.status, "open");
+  assert.equal(order.lines[0].quantityDone, "11");
+  assert.equal(order.history[0].note, "Se la llevó otro bar");
+  assert.equal(order.history[0].delta, "-1");
+  // Un pedido ya completado también se edita (subir la cantidad lo reabre).
+  order = await read(await call("POST", `/orders/${created.id}/lines/${lineId}/progress`, ownerToken, { done: "12" }));
+  assert.equal(order.status, "completed");
+  order = await read(await call("PATCH", `/orders/${created.id}/lines/${lineId}`, partnerToken, { quantity: "14" }));
+  assert.equal(order.status, "open", "al pedir más, vuelve a estar pendiente");
+  // No se puede dejar lo pedido por debajo de lo ya hecho, ni mandar un cuerpo vacío o raro.
+  assert.equal((await call("PATCH", `/orders/${created.id}/lines/${lineId}`, ownerToken, { quantity: "5" })).status, 400);
+  assert.equal((await call("PATCH", `/orders/${created.id}/lines/${lineId}`, ownerToken, {})).status, 400);
+  assert.equal((await call("PATCH", `/orders/${created.id}/lines/${lineId}`, ownerToken, { done: "1" })).status, 400);
+  // Cambiar de cliente y añadir una línea nueva a un pedido abierto.
+  const other = await read(await call("POST", "/orders", ownerToken, { contactId: customerId, lines: [{ description: "Otra", unit: "kg", quantity: "1" }] }));
+  order = await read(await call("PATCH", `/orders/${created.id}`, ownerToken, { contactId: customerId }));
+  assert.equal(order.contactId, customerId);
+  assert.equal((await call("PATCH", `/orders/${created.id}`, ownerToken, { contactId: "3f2b8c1e-5d4a-4b7e-9c11-0a1b2c3d4e5f" })).status, 404);
+  order = await read(await call("POST", `/orders/${created.id}/lines`, ownerToken, { description: "Extra", unit: "kg", quantity: "5" }));
+  assert.equal(order.lines.length, 2);
+  // Cancelar y reabrir.
+  assert.equal((await call("POST", `/orders/${other.id}/cancel`, ownerToken)).status, 200);
+  assert.equal((await call("PATCH", `/orders/${other.id}`, ownerToken, { notes: "x" })).status, 409, "cancelado: antes hay que reabrirlo");
+  const reopened = await read(await call("POST", `/orders/${other.id}/reopen`, ownerToken));
+  assert.equal(reopened.status, "open");
+  assert.equal((await call("POST", `/orders/${other.id}/reopen`, ownerToken)).status, 409, "ya no está cancelado");
+  assert.equal((await call("POST", `/orders/${other.id}/cancel`, ownerToken)).status, 200);
+  assert.equal((await call("POST", `/orders/${created.id}/cancel`, ownerToken)).status, 200);
+});
+
 test("al terminar el día: se han hecho 38 bolsas y quedan 12 pendientes", async () => {
   const response = await call("POST", `/orders/${orderId}/lines/${bagLine}/progress`, ownerToken, { delta: "38" });
   assert.equal(response.status, 200);

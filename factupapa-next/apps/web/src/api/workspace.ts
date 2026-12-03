@@ -19,6 +19,8 @@ export interface OrderProgressEvent {
   unit: OrderUnit;
   delta: string;
   doneAfter: string;
+  /** Motivo de una corrección (opcional). */
+  note?: string | null;
   createdByName: string;
   createdAt: string;
 }
@@ -153,9 +155,16 @@ export const ordersApi = {
   list: (status: "open" | "completed" | "cancelled" | "all" = "open") =>
     apiClient.request<{ items: Order[] }>(`/orders${query({ status })}`),
   create: (input: OrderInput) => apiClient.request<Order>("/orders", { method: "POST", body: json(input) }),
-  update: (orderId: string, patch: { deliverer?: Deliverer | null; dueDate?: string | null; notes?: string | null }) =>
+  update: (orderId: string, patch: { contactId?: string; deliverer?: Deliverer | null; dueDate?: string | null; notes?: string | null }) =>
     apiClient.request<Order>(`/orders/${orderId}`, { method: "PATCH", body: json(patch) }),
-  progress: (orderId: string, lineId: string, body: { delta: string } | { done: string }) =>
+  addLine: (orderId: string, line: OrderInput["lines"][number]) =>
+    apiClient.request<Order>(`/orders/${orderId}/lines`, { method: "POST", body: json(line) }),
+  updateLine: (orderId: string, lineId: string, patch: { quantity?: string; description?: string; unit?: OrderUnit; productId?: string | null }) =>
+    apiClient.request<Order>(`/orders/${orderId}/lines/${lineId}`, { method: "PATCH", body: json(patch) }),
+  removeLine: (orderId: string, lineId: string) =>
+    apiClient.request<Order>(`/orders/${orderId}/lines/${lineId}`, { method: "DELETE" }),
+  reopen: (orderId: string) => apiClient.request<Order>(`/orders/${orderId}/reopen`, { method: "POST", body: "{}" }),
+  progress: (orderId: string, lineId: string, body: ({ delta: string } | { done: string }) & { note?: string | null }) =>
     apiClient.request<Order>(`/orders/${orderId}/lines/${lineId}/progress`, { method: "POST", body: json(body) }),
   cancel: (orderId: string) => apiClient.request<Order>(`/orders/${orderId}/cancel`, { method: "POST", body: "{}" }),
 };

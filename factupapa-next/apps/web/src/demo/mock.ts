@@ -153,6 +153,7 @@ function route(path: string, method: string, params: URLSearchParams, body: stri
     return json({
       items: [
         { id: "demo-order-1", contactId: "demo-customer", contactName: "Bar Royal", dueDate: "2026-12-04", notes: null, deliverer: "Irene", status: "open", createdByName: "Demo", createdAt: "2026-12-01T09:00:00Z", completedAt: null, lines: [{ id: "l1", productId: null, description: "Patata pelada 2,5 kg", unit: "bolsa", quantityOrdered: "12", quantityDone: "4", quantityPending: "8" }] },
+        { id: "demo-order-3", contactId: "demo-customer", contactName: "Bar Royal", dueDate: "2026-12-04", notes: null, deliverer: "Roberto", status: "open", createdByName: "Demo", createdAt: "2026-12-02T10:00:00Z", completedAt: null, lines: [{ id: "l3", productId: null, description: "Gajo 2,5 kg", unit: "bolsa", quantityOrdered: "6", quantityDone: "0", quantityPending: "6" }] },
         { id: "demo-order-2", contactId: "demo-customer-2", contactName: "Cafetería Mar", dueDate: "2026-12-05", notes: null, deliverer: null, status: "open", createdByName: "Demo", createdAt: "2026-12-02T09:00:00Z", completedAt: null, lines: [{ id: "l2", productId: null, description: "Agria panadera", unit: "kg", quantityOrdered: "30", quantityDone: "0", quantityPending: "30" }] },
       ],
     });
