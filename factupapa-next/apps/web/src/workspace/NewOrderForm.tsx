@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { productsApi } from "../api/services";
-import { ordersApi, type OrderUnit } from "../api/workspace";
+import { DELIVERERS, ordersApi, type Deliverer, type OrderUnit } from "../api/workspace";
 import { Button } from "../ui/Button";
 import { Field } from "../ui/Field";
 import { SelectField } from "../ui/SelectField";
@@ -29,6 +29,7 @@ export function NewOrderForm({ onDone }: { onDone: () => void }) {
   });
   const [contactId, setContactId] = useState("");
   const [dueDate, setDueDate] = useState("");
+  const [deliverer, setDeliverer] = useState<Deliverer | "">("");
   const [notes, setNotes] = useState("");
   const [lines, setLines] = useState<DraftLine[]>([newLine(1)]);
   const create = useMutation({
@@ -36,6 +37,7 @@ export function NewOrderForm({ onDone }: { onDone: () => void }) {
       ordersApi.create({
         contactId,
         dueDate: dueDate || null,
+        deliverer: deliverer || null,
         notes: notes.trim() || null,
         lines: lines.map((line) => ({
           ...(line.productId ? { productId: line.productId } : {}),
@@ -78,6 +80,14 @@ export function NewOrderForm({ onDone }: { onDone: () => void }) {
         ))}
       </SelectField>
       <Field label="Para cuándo (opcional)" type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} />
+      <SelectField label="Quién lo reparte" value={deliverer} onChange={(event) => setDeliverer(event.target.value as Deliverer | "")}>
+        <option value="">Sin asignar</option>
+        {DELIVERERS.map((name) => (
+          <option key={name} value={name}>
+            {name}
+          </option>
+        ))}
+      </SelectField>
 
       <div className="draft-lines">
         {lines.map((line, index) => (

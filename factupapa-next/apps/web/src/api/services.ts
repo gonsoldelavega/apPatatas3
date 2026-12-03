@@ -1,4 +1,5 @@
 import { apiClient } from "./client";
+import type { WeeklyStats } from "../stats/stats-helpers";
 import { bagDetailEnabled } from "../utils/pdf-preferences";
 import type {
   Contact,
@@ -574,7 +575,7 @@ export const financeApi = {
       method: "POST",
       body: JSON.stringify(input),
     }),
-  setFridgeStock: (input: { productId: string; quantity: string; note?: string | null }) =>
+  setFridgeStock: (input: { productId: string; quantity: string; note?: string | null; location?: FridgeLocation }) =>
     apiClient.request("/stock/fridge", { method: "POST", body: JSON.stringify(input) }),
   productionRuns: () => apiClient.request<ProductionRun[]>("/production-runs"),
   createProductionRun: (input: {
@@ -643,14 +644,30 @@ export const taxApi = {
     apiClient.request<TaxForecast>(`/tax/forecast?year=${year}&quarter=${quarter}`),
 };
 
+export type FridgeLocation = "local" | "garage";
+export const FRIDGE_LOCATIONS: ReadonlyArray<{ value: FridgeLocation; label: string }> = [
+  { value: "local", label: "Nevera del local" },
+  { value: "garage", label: "Nevera del garaje" },
+];
+
+/** Estadísticas semanales (solo el maestro). */
+export const statsApi = {
+  weekly: (weeks = 8) => apiClient.request<WeeklyStats>(`/stats/weekly?weeks=${weeks}`),
+};
+
 export interface PotatoOverview {
   potatoKg: string;
+  /** Total: local + garaje. */
   fridgeKg: string;
+  fridgeLocalKg: string;
+  fridgeGarageKg: string;
   items: Array<{
     productId: string;
     name: string;
     unit: string;
     fridgeQuantity: string | null;
+    fridgeLocalQuantity?: string | null;
+    fridgeGarageQuantity?: string | null;
     packageLabel: string | null;
     unitsPerPackage: string | null;
   }>;
@@ -661,7 +678,7 @@ export const potatoApi = {
   overview: () => apiClient.request<PotatoOverview>("/stock/potato"),
   setLevel: (kg: string) =>
     apiClient.request("/stock/potato/level", { method: "POST", body: JSON.stringify({ kg }) }),
-  fridge: (input: { productId: string; quantity: string; mode: "set" | "add" }) =>
+  fridge: (input: { productId: string; quantity: string; mode: "set" | "add"; location?: FridgeLocation }) =>
     apiClient.request("/stock/potato/fridge", { method: "POST", body: JSON.stringify(input) }),
 };
 
@@ -685,27 +702,3 @@ export const contactPeopleApi = {
     apiClient.request<void>(`/contacts/${contactId}/people/${personId}`, { method: "DELETE" }),
 };
 
-export interface FridgeLine {
-  id: string;
-  variety: string;
-  productId: string;
-  productName: string;
-  contactId: string | null;
-  contactName: string | null;
-  quantity: string;
-  bags: string | null;
-  note: string | null;
-  madeAt: string | null;
-  deliveredAt: string | null;
-  createdAt: string;
-}
-
-/** Bolsas hechas (tipo y cliente opcional) que están en la nevera. */
-export const fridgeLinesApi = {
-  list: () => apiClient.request<{ items: FridgeLine[] }>("/stock/fridge-lines"),
-  create: (input: { variety: string; productId: string; quantity: string; bags: string | null; contactId: string | null; note: string | null; toPrepare?: boolean }) =>
-    apiClient.request<FridgeLine>("/stock/fridge-lines", { method: "POST", body: JSON.stringify(input) }),
-  made: (id: string) => apiClient.request<FridgeLine>(`/stock/fridge-lines/${id}/made`, { method: "POST" }),
-  deliver: (id: string) => apiClient.request<FridgeLine>(`/stock/fridge-lines/${id}/deliver`, { method: "POST" }),
-  remove: (id: string) => apiClient.request<void>(`/stock/fridge-lines/${id}`, { method: "DELETE" }),
-};

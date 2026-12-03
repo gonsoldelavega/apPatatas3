@@ -1,8 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Package, Refrigerator } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
-import { potatoApi } from "../api/services";
-import { FridgeLinesList, Pizarra } from "../stock/MadeBags";
+import { FRIDGE_LOCATIONS, potatoApi, type FridgeLocation } from "../api/services";
 import { Button } from "../ui/Button";
 import { formatQuantity } from "../utils/format";
 
@@ -23,6 +22,7 @@ export function StockQuick() {
   const [amount, setAmount] = useState("");
   const [unit, setUnit] = useState<"bags" | "kg">("kg");
   const [mode, setMode] = useState<"add" | "set">("add");
+  const [location, setLocation] = useState<FridgeLocation>("local");
   const [saved, setSaved] = useState<string | null>(null);
 
   const selected = items.find((item) => item.productId === productId) ?? items[0];
@@ -58,11 +58,13 @@ export function StockQuick() {
         productId: selected!.productId,
         quantity: String(Math.round(kg * 10_000) / 10_000),
         mode,
+        location,
       });
     },
     onSuccess: async () => {
       setAmount("");
-      setSaved(mode === "add" ? "Tirada sumada a la nevera" : "Nevera guardada");
+      const where = location === "garage" ? "del garaje" : "del local";
+      setSaved(mode === "add" ? `Tirada sumada a la nevera ${where}` : `Nevera ${where} guardada`);
       await refresh();
     },
   });
@@ -92,8 +94,6 @@ export function StockQuick() {
 
   return (
     <>
-      {items.length > 0 && <Pizarra items={items} />}
-
       <section className="dashboard-section workspace-block stock-quick" aria-labelledby="dash-fridge-title">
         <div className="dashboard-section__heading">
           <h2 id="dash-fridge-title">
@@ -108,7 +108,15 @@ export function StockQuick() {
           <>
             <div className="stock-quick__figures">
               <div>
-                <small>Hecho, listo para entregar</small>
+                <small>Nevera del local</small>
+                <strong>{formatQuantity(overview.data!.fridgeLocalKg)} kg</strong>
+              </div>
+              <div>
+                <small>Nevera del garaje</small>
+                <strong>{formatQuantity(overview.data!.fridgeGarageKg)} kg</strong>
+              </div>
+              <div>
+                <small>Total hecho</small>
                 <strong>{formatQuantity(overview.data!.fridgeKg)} kg</strong>
               </div>
             </div>
@@ -124,6 +132,13 @@ export function StockQuick() {
                     ))}
                   </select>
                 </label>
+                <div className="stock-quick__segments" role="group" aria-label="Qué nevera">
+                  {FRIDGE_LOCATIONS.map((option) => (
+                    <button key={option.value} type="button" aria-pressed={location === option.value} onClick={() => setLocation(option.value)}>
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
                 <div className="stock-quick__segments" role="group" aria-label="Qué se hace">
                   <button type="button" aria-pressed={mode === "add"} onClick={() => setMode("add")}>
                     + Tirada
@@ -145,7 +160,9 @@ export function StockQuick() {
                 <label>
                   <span>
                     {mode === "add" ? "Cantidad de la tirada" : "Total en la nevera"} ({unit === "bags" ? "bolsas" : "kg"})
-                    {selected?.fridgeQuantity != null && <> · ahora {formatQuantity(selected.fridgeQuantity)} kg</>}
+                    {(location === "garage" ? selected?.fridgeGarageQuantity : selected?.fridgeLocalQuantity) != null && (
+                      <> · ahora {formatQuantity((location === "garage" ? selected?.fridgeGarageQuantity : selected?.fridgeLocalQuantity)!)} kg</>
+                    )}
                   </span>
                   <input inputMode="decimal" placeholder={unit === "bags" ? "Bolsas" : "Kg"} value={amount} onChange={(event) => setAmount(event.target.value)} />
                 </label>
@@ -154,7 +171,6 @@ export function StockQuick() {
                 </Button>
               </form>
             )}
-            <FridgeLinesList />
           </>
         )}
       </section>

@@ -1,8 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { CalendarClock, Check, Store, X } from "lucide-react";
+import { CalendarClock, Check, Store, Truck, X } from "lucide-react";
 import { useState } from "react";
 import { ApiError } from "../api/client";
-import { ordersApi, type Order, type OrderLine } from "../api/workspace";
+import { DELIVERERS, ordersApi, type Deliverer, type Order, type OrderLine } from "../api/workspace";
 import { todayLocal } from "../utils/format";
 import { doneOfText, formatShortDate, isOverdue, progressPercent, remainingText, unitName } from "./helpers";
 import { askConfirm } from "../ui/dialogs";
@@ -111,6 +111,10 @@ export function OrderCard({ order, compact = false }: { order: Order; compact?: 
     mutationFn: () => ordersApi.cancel(order.id),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["orders"] }),
   });
+  const assign = useMutation({
+    mutationFn: (deliverer: Deliverer | null) => ordersApi.update(order.id, { deliverer }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["orders"] }),
+  });
   const open = order.status === "open";
   const overdue = open && isOverdue(order.dueDate, todayLocal());
   const pendingLines = order.lines.filter((line) => Number(line.quantityPending) > 0).length;
@@ -135,6 +139,29 @@ export function OrderCard({ order, compact = false }: { order: Order; compact?: 
             {order.status === "completed" && <span className="order-badge order-badge--done"> · Completado</span>}
             {order.status === "cancelled" && <span className="order-badge"> · Cancelado</span>}
           </p>
+          {(compact || !open) && order.deliverer && (
+            <p className="order-card__deliverer">
+              <Truck aria-hidden="true" /> Reparte {order.deliverer}
+            </p>
+          )}
+          {open && !compact && (
+            <label className="order-card__deliverer">
+              <Truck aria-hidden="true" /> <span>Reparte</span>
+              <select
+                value={order.deliverer ?? ""}
+                disabled={assign.isPending}
+                aria-label={`Quién reparte el pedido de ${order.contactName}`}
+                onChange={(event) => assign.mutate((event.target.value || null) as Deliverer | null)}
+              >
+                <option value="">Sin asignar</option>
+                {DELIVERERS.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
         </div>
       </header>
       {order.notes && !compact && <p className="order-card__notes">{order.notes}</p>}

@@ -49,7 +49,8 @@ function createDraftLine(): DraftSalesLine {
     quantity: "",
     unitPrice: "",
     priceEdited: false,
-    entryMode: "quantity",
+    // Por defecto se pide por bolsas/envases; con un producto sin envase se escribe la cantidad.
+    entryMode: "packages",
     packageQuantity: "",
     deliveryDate: todayLocal(),
   };
@@ -285,16 +286,16 @@ export function SalesFormPage() {
       let result = d;
       for (const line of lines) {
         const product = products.data?.items.find((item) => item.id === line.productId);
-        const quantity =
-          line.entryMode === "packages" && product?.unitsPerPackage
-            ? String(Number(line.packageQuantity.replace(",", ".")) * Number(product.unitsPerPackage))
-            : line.quantity.replace(",", ".");
+        const byPackages = line.entryMode === "packages" && Boolean(product?.unitsPerPackage) && product?.packageKind !== "none";
+        const quantity = byPackages
+          ? String(Number(line.packageQuantity.replace(",", ".")) * Number(product!.unitsPerPackage))
+          : line.quantity.replace(",", ".");
         result = invoice
           ? await invoicesApi.addLine(d.id, {
               productId: line.productId,
               quantity,
               unitPrice: line.unitPrice.replace(",", "."),
-              ...(line.entryMode === "packages" ? { packageQuantity: line.packageQuantity.replace(",", ".") } : {}),
+              ...(byPackages ? { packageQuantity: line.packageQuantity.replace(",", ".") } : {}),
               deliveryDate: line.deliveryDate || null,
             })
           : await deliveryNotesApi.addLine(d.id, {
@@ -328,7 +329,9 @@ export function SalesFormPage() {
   });
 
   const invalidLine = lines.some((line) => {
-    const amount = Number((line.entryMode === "packages" ? line.packageQuantity : line.quantity).replace(",", "."));
+    const lineProduct = products.data?.items.find((item) => item.id === line.productId);
+    const byPackages = line.entryMode === "packages" && Boolean(lineProduct?.unitsPerPackage) && lineProduct?.packageKind !== "none";
+    const amount = Number((byPackages ? line.packageQuantity : line.quantity).replace(",", "."));
     const price = Number(line.unitPrice.replace(",", "."));
     return (
       !line.productId ||
@@ -344,7 +347,7 @@ export function SalesFormPage() {
   const estimatedTotal = lines.reduce((sum, line) => {
     const product = products.data?.items.find((item) => item.id === line.productId);
     const quantity =
-      line.entryMode === "packages" && product?.unitsPerPackage
+      line.entryMode === "packages" && product?.unitsPerPackage && product.packageKind !== "none"
         ? Number(line.packageQuantity.replace(",", ".")) * Number(product.unitsPerPackage)
         : Number(line.quantity.replace(",", "."));
     const price = Number(line.unitPrice.replace(",", "."));
@@ -460,11 +463,11 @@ export function SalesFormPage() {
           {lines.map((line, index) => {
             const selected = products.data?.items.find((x) => x.id === line.productId),
               hasPackaging = selected?.packageKind !== "none" && Boolean(selected?.unitsPerPackage),
-              quantity = line.entryMode === "packages" && selected?.unitsPerPackage
+              quantity = line.entryMode === "packages" && hasPackaging && selected?.unitsPerPackage
                 ? String(Number(line.packageQuantity.replace(",", ".")) * Number(selected.unitsPerPackage))
                 : line.quantity.replace(",", "."),
               packaging = hasPackaging && quantity && Number.isFinite(Number(quantity))
-                ? `${line.entryMode === "packages" ? line.packageQuantity : formatQuantity(String(Number(quantity) / Number(selected?.unitsPerPackage)))} ${selected?.packageLabel ?? "envases"} · ${formatQuantity(quantity)} ${selected?.unit}`
+                ? `${line.entryMode === "packages" && hasPackaging ? line.packageQuantity : formatQuantity(String(Number(quantity) / Number(selected?.unitsPerPackage)))} ${selected?.packageLabel ?? "envases"} · ${formatQuantity(quantity)} ${selected?.unit}`
                 : bagLabel(quantity, selected?.unit ?? ""),
               deliveryDateError = invoice && invoiceMode !== "single" && (!line.deliveryDate || line.deliveryDate < start || line.deliveryDate > end)
                 ? `Debe estar entre ${start} y ${end}`
@@ -501,7 +504,7 @@ export function SalesFormPage() {
                 )}
                 {hasPackaging && (
                   <div className="segmented segmented--compact" role="group" aria-label="Cómo introducir la cantidad">
-                    <button type="button" className={line.entryMode === "packages" ? "active" : ""} onClick={() => setLines((current) => current.map((x,n) => n === index ? {...x,entryMode:"packages"} : x))}>Por envases</button>
+                    <button type="button" className={line.entryMode === "packages" ? "active" : ""} onClick={() => setLines((current) => current.map((x,n) => n === index ? {...x,entryMode:"packages"} : x))}>{selected?.packageKind === "bag" ? "Por bolsas" : "Por envases"}</button>
                     <button type="button" className={line.entryMode === "quantity" ? "active" : ""} onClick={() => setLines((current) => current.map((x,n) => n === index ? {...x,entryMode:"quantity"} : x))}>Por {selected?.unit === "kg" ? "kg" : "cantidad"}</button>
                   </div>
                 )}

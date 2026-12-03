@@ -416,3 +416,31 @@ test("al dar de baja a un socio pierde el acceso de inmediato y no puede volver 
   // Se libera una plaza para otro socio.
   assert.equal((await call("POST", "/team/members", masterToken, { email: "nuevo@example.test" })).status, 201);
 });
+
+test("la nevera tiene dos sitios: local y garaje; el total es la suma y cada uno se cuenta por separado", async () => {
+  const overview = async () =>
+    json<{ fridgeKg: string; fridgeLocalKg: string; fridgeGarageKg: string; items: Array<{ productId: string; fridgeQuantity: string | null; fridgeLocalQuantity: string | null; fridgeGarageQuantity: string | null }> }>(
+      await call("GET", "/stock/potato", masterToken),
+    );
+  assert.equal((await call("POST", "/stock/potato/fridge", masterToken, { productId, quantity: "10", mode: "set", location: "local" })).status, 200);
+  assert.equal((await call("POST", "/stock/potato/fridge", masterToken, { productId, quantity: "20", mode: "set", location: "garage" })).status, 200);
+  let state = await overview();
+  assert.equal(Number(state.fridgeLocalKg), 10);
+  assert.equal(Number(state.fridgeGarageKg), 20);
+  assert.equal(Number(state.fridgeKg), 30, "el total es local + garaje");
+  const item = state.items.find((entry) => entry.productId === productId)!;
+  assert.equal(Number(item.fridgeQuantity), 30);
+  assert.equal(Number(item.fridgeLocalQuantity), 10);
+  assert.equal(Number(item.fridgeGarageQuantity), 20);
+  // Sumar una tirada al garaje no toca el local; sin ubicación es el local.
+  assert.equal((await call("POST", "/stock/potato/fridge", masterToken, { productId, quantity: "5", mode: "add", location: "garage" })).status, 200);
+  assert.equal((await call("POST", "/stock/potato/fridge", masterToken, { productId, quantity: "2", mode: "add" })).status, 200);
+  state = await overview();
+  assert.equal(Number(state.fridgeLocalKg), 12);
+  assert.equal(Number(state.fridgeGarageKg), 25);
+  assert.equal(Number(state.fridgeKg), 37);
+  assert.equal((await call("POST", "/stock/potato/fridge", masterToken, { productId, quantity: "1", mode: "set", location: "sotano" })).status, 400);
+  // El maestro también puede contarlas desde Stock.
+  assert.equal((await call("POST", "/stock/fridge", masterToken, { productId, quantity: "3", location: "garage" })).status, 200);
+  assert.equal(Number((await overview()).fridgeGarageKg), 3);
+});

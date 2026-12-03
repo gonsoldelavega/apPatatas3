@@ -145,6 +145,9 @@ const CostCalculatorPage = lazy(() =>
     default: module.CostCalculatorPage,
   })),
 );
+const StatsPage = lazy(() =>
+  import("./pages/StatsPage").then((module) => ({ default: module.StatsPage })),
+);
 const AccountSecurityPage = lazy(() =>
   import("./pages/AccountSecurityPage").then((module) => ({
     default: module.AccountSecurityPage,
@@ -194,6 +197,7 @@ export function App() {
               <Route path="socios" element={<TeamPage />} />
               <Route path="gestoria" element={<GestoriaPage />} />
               <Route path="documentos" element={<DocumentsPage />} />
+              <Route path="estadisticas" element={<StatsPage />} />
               <Route path="ajustes/empresa" element={<CompanyProfilePage />} />
               <Route path="ajustes/ventas" element={<SalesSettingsPage />} />
               <Route path="ajustes/seguridad" element={<AccountSecurityPage />} />

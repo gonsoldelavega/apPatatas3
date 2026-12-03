@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Refrigerator } from "lucide-react";
 import { useState } from "react";
-import { financeApi } from "../api/services";
+import { FRIDGE_LOCATIONS, financeApi, type FridgeLocation } from "../api/services";
 import type { StockItem } from "../api/types";
 import { Button } from "../ui/Button";
 import { formatQuantity } from "../utils/format";
@@ -25,12 +25,14 @@ export function FridgeRow({ item }: { item: StockItem }) {
   const [editing, setEditing] = useState(false);
   const [mode, setMode] = useState<"bags" | "kg">(hasBags ? "bags" : "kg");
   const [value, setValue] = useState("");
+  const [location, setLocation] = useState<FridgeLocation>("local");
+  const quantityAt = (where: FridgeLocation) => (where === "garage" ? item.fridgeGarageQuantity : item.fridgeLocalQuantity);
 
   const save = useMutation({
     mutationFn: () => {
       const amount = Number(value.replace(",", ".") || "0");
       const kg = mode === "bags" ? amount * per : amount;
-      return financeApi.setFridgeStock({ productId: item.productId, quantity: String(Math.round(kg * 10_000) / 10_000) });
+      return financeApi.setFridgeStock({ productId: item.productId, quantity: String(Math.round(kg * 10_000) / 10_000), location });
     },
     onSuccess: async () => {
       setEditing(false);
@@ -47,13 +49,20 @@ export function FridgeRow({ item }: { item: StockItem }) {
         <span>
           <small>{item.name}</small>
           <strong>{counted ? fridgeLabel(item) : "Sin contar"}</strong>
+          {counted && (
+            <small>
+              Local {fridgeLabel({ ...item, fridgeQuantity: item.fridgeLocalQuantity ?? "0" })} · Garaje{" "}
+              {fridgeLabel({ ...item, fridgeQuantity: item.fridgeGarageQuantity ?? "0" })}
+            </small>
+          )}
         </span>
         {!editing && (
           <button
             type="button"
             className="compact-action"
             onClick={() => {
-              setValue(counted ? String(hasBags ? Math.round((Number(item.fridgeQuantity) / per) * 100) / 100 : Number(item.fridgeQuantity)) : "");
+              const current = quantityAt(location);
+              setValue(current != null ? String(hasBags ? Math.round((Number(current) / per) * 100) / 100 : Number(current)) : "");
               setEditing(true);
             }}
           >
@@ -69,6 +78,22 @@ export function FridgeRow({ item }: { item: StockItem }) {
             if (valid) save.mutate();
           }}
         >
+          <div className="fridge-row__mode" role="group" aria-label="Qué nevera">
+            {FRIDGE_LOCATIONS.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                aria-pressed={location === option.value}
+                onClick={() => {
+                  setLocation(option.value);
+                  const current = quantityAt(option.value);
+                  setValue(current != null ? String(hasBags ? Math.round((Number(current) / per) * 100) / 100 : Number(current)) : "");
+                }}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
           {hasBags && (
             <div className="fridge-row__mode" role="group" aria-label="Unidad">
               <button type="button" aria-pressed={mode === "bags"} onClick={() => setMode("bags")}>

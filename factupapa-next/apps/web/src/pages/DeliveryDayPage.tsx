@@ -1,8 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, FileText, MapPin, MessageCircle, Phone, Truck } from "lucide-react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { potatoApi } from "../api/services";
-import { ordersApi, type DeliveryStop } from "../api/workspace";
+import { DELIVERERS, ordersApi, type Deliverer, type DeliveryStop } from "../api/workspace";
 import { OrderCard } from "../workspace/OrderCard";
 import { fridgeHint, mapsUrl, stopAddress } from "../workspace/delivery";
 import { formatShortDate, isOverdue } from "../workspace/helpers";
@@ -48,7 +49,10 @@ export function DeliveryDayPage() {
   const today = todayLocal();
   const day = useQuery({ queryKey: ["orders", "delivery-day", today], queryFn: () => ordersApi.deliveryDay(today) });
   const potato = useQuery({ queryKey: ["potato-overview"], queryFn: potatoApi.overview });
-  const stops = day.data?.items ?? [];
+  // «Quién reparte»: se puede ver la ruta de Irene o la de Roberto.
+  const [who, setWho] = useState<"all" | "none" | Deliverer>("all");
+  const allStops = day.data?.items ?? [];
+  const stops = allStops.filter((stop) => (who === "all" ? true : who === "none" ? !stop.deliverer : stop.deliverer === who));
   const fridgeItems = potato.data?.items ?? [];
 
   return (
@@ -77,10 +81,18 @@ export function DeliveryDayPage() {
             Reintentar
           </button>
         </div>
-      ) : stops.length === 0 ? (
+      ) : allStops.length === 0 ? (
         <p className="workspace-empty">No hay entregas para hoy.</p>
       ) : (
         <div className="stop-list">
+          <div className="deliverer-filter" role="group" aria-label="Quién reparte">
+            {(["all", ...DELIVERERS, "none"] as const).map((value) => (
+              <button type="button" key={value} aria-pressed={who === value} onClick={() => setWho(value)}>
+                {value === "all" ? "Todos" : value === "none" ? "Sin asignar" : value}
+              </button>
+            ))}
+          </div>
+          {stops.length === 0 && <p className="workspace-empty">No hay entregas para esta selección.</p>}
           {stops.map((stop, index) => {
             const address = stopAddress(stop.contactAddress);
             const map = mapsUrl(address);
@@ -92,7 +104,10 @@ export function DeliveryDayPage() {
                   <span className="stop-card__number">{index + 1}</span>
                   <div>
                     <h2>{stop.contactName}</h2>
-                    <small>{late ? `Atrasado · era para el ${formatShortDate(stop.dueDate)}` : "Para hoy"}</small>
+                    <small>
+                      {late ? `Atrasado · era para el ${formatShortDate(stop.dueDate)}` : "Para hoy"}
+                      {stop.deliverer ? ` · Reparte ${stop.deliverer}` : ""}
+                    </small>
                   </div>
                 </header>
                 {address && (

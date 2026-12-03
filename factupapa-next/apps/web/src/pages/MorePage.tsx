@@ -1,5 +1,6 @@
 import {
   BriefcaseBusiness,
+  BarChart3,
   Building2,
   Calculator,
   ChevronRight,
@@ -138,6 +139,11 @@ export function MorePage() {
             <ChevronRight className="info-card__chevron" aria-hidden="true" />
           </Link>
 
+          <Link className="info-card info-card--action" to="/estadisticas">
+            <span className="info-card__icon info-card__icon--billing"><BarChart3 /></span>
+            <div className="info-card__body"><h2>Estadísticas</h2><p>Cómo vamos frente a otras semanas: pedidos, ventas y margen.</p></div>
+            <ChevronRight className="info-card__chevron" aria-hidden="true" />
+          </Link>
           <Link className="info-card info-card--action" to="/documentos">
             <span className="info-card__icon info-card__icon--import"><FolderOpen /></span>
             <div className="info-card__body"><h2>Documentos</h2><p>Todo lo que hay en Drive y qué falta registrar.</p></div>

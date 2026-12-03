@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { buildWeeklyStats, weekStarts, type OrderRow, type SaleRow } from "./weekly-stats.js";
 import {
   DeleteObjectCommand,
   GetObjectCommand,
@@ -191,9 +192,18 @@ const stockCtes = `purchase_entries as(
   from(
     select il.product_id,il.quantity,il.unit,i.issued_at from invoice_lines il join invoices i on i.id=il.invoice_id and i.status='issued' and i.source_type='manual'
     union all select dl.product_id,dl.quantity,dl.unit,d.issued_at from delivery_note_lines dl join delivery_notes d on d.id=dl.delivery_note_id and d.status in('issued','invoiced')
-  )l join products p on p.id=l.product_id join fridge_stock f on f.product_id=l.product_id and l.issued_at>f.counted_at group by l.product_id
+  )l join products p on p.id=l.product_id join fridge_stock f on f.product_id=l.product_id and f.location='local' and l.issued_at>f.counted_at group by l.product_id
 ),fridge_now as(
-  select f.product_id,greatest(0,f.quantity-coalesce(fs.qty,0))quantity,f.counted_at from fridge_stock f left join fridge_sales fs on fs.product_id=f.product_id
+  -- Dos neveras: las ventas emitidas descuentan de la del local (de donde se reparte); la del garaje es reserva
+  -- que se recuenta a mano. La cantidad que se usa en el resto de la app es la suma de las dos.
+  select p.product_id,
+    greatest(0,coalesce(lf.quantity,0)-coalesce(fs.qty,0))local_quantity,
+    coalesce(gf.quantity,0)garage_quantity,
+    greatest(lf.counted_at,gf.counted_at)counted_at
+  from(select distinct product_id from fridge_stock)p
+    left join fridge_stock lf on lf.product_id=p.product_id and lf.location='local'
+    left join fridge_stock gf on gf.product_id=p.product_id and gf.location='garage'
+    left join fridge_sales fs on fs.product_id=p.product_id
 ),stock_base as(
   select p.id,p.name,p.unit,p.is_active,p.package_label,p.units_per_package,p.sale_price,p.estimated_cost,b.average_cost,b.qty purchased_qty,b.total_cost,
     (p.unit='kg' and lower(p.name)~'(patata|agria)') shared,
@@ -209,9 +219,12 @@ const stockCtes = `purchase_entries as(
     case when b.shared then coalesce(sp.average_cost,b.average_cost) else b.average_cost end average_cost,
     case when b.shared then coalesce(sp.average_cost,b.estimated_cost) else coalesce(b.average_cost,b.estimated_cost) end current_cost,
     case when b.shared then sp.quantity else b.own_quantity end current_quantity,
-    fn.quantity fridge_quantity,fn.counted_at fridge_counted_at
+    case when fn.product_id is null then null else fn.local_quantity+fn.garage_quantity end fridge_quantity,
+    fn.local_quantity fridge_local_quantity,fn.garage_quantity fridge_garage_quantity,fn.counted_at fridge_counted_at
   from stock_base b cross join shared_pool sp left join fridge_now fn on fn.product_id=b.id where b.is_active
 )`;
+/** Neveras: la del local (de donde se reparte) y la del garaje. */
+export type FridgeLocation = "local" | "garage";
 export class FinanceService {
   private readonly s3?: S3Client;
   private readonly ocrBudget?: OcrBudget;
@@ -1439,20 +1452,21 @@ export class FinanceService {
       async (c) =>
         (
           await c.query(
-            `with ${stockCtes} select id "productId",name,unit,shared "sharedStock",current_quantity::text quantity,fridge_quantity::text "fridgeQuantity",fridge_counted_at "fridgeCountedAt",package_label "packageLabel",units_per_package::text "unitsPerPackage",sale_price::text "salePrice",estimated_cost::text "estimatedCost",average_cost::text "averagePurchaseCost",(current_quantity*sale_price)::text "potentialRevenue",case when current_cost is null then null else(current_quantity*current_cost)::text end "stockValue",case when current_cost is null then null else(current_quantity*(sale_price-current_cost))::text end "potentialGrossMargin" from stock_rows order by name`,
+            `with ${stockCtes} select id "productId",name,unit,shared "sharedStock",current_quantity::text quantity,fridge_quantity::text "fridgeQuantity",fridge_local_quantity::text "fridgeLocalQuantity",fridge_garage_quantity::text "fridgeGarageQuantity",fridge_counted_at "fridgeCountedAt",package_label "packageLabel",units_per_package::text "unitsPerPackage",sale_price::text "salePrice",estimated_cost::text "estimatedCost",average_cost::text "averagePurchaseCost",(current_quantity*sale_price)::text "potentialRevenue",case when current_cost is null then null else(current_quantity*current_cost)::text end "stockValue",case when current_cost is null then null else(current_quantity*(sale_price-current_cost))::text end "potentialGrossMargin" from stock_rows order by name`,
           )
         ).rows,
     );
   }
-  async setFridgeStock(i: SessionIdentity, x: { productId: string; quantity: string; note: string | null }) {
+  async setFridgeStock(i: SessionIdentity, x: { productId: string; quantity: string; note: string | null; location?: FridgeLocation }) {
+    const location: FridgeLocation = x.location ?? "local";
     return withTenantTransaction(this.pool, i, async (c) => {
       const product = await c.query(`select id from products where id=$1 and is_active`, [x.productId]);
       if (!product.rowCount) throw new HttpError("not_found", 404);
       await c.query(
-        `insert into fridge_stock(company_id,product_id,quantity,counted_at,note,updated_by_user_id)
-         values($1,$2,$3,now(),$4,$5)
-         on conflict(company_id,product_id) do update set quantity=excluded.quantity,counted_at=now(),note=excluded.note,updated_by_user_id=excluded.updated_by_user_id`,
-        [i.companyId, x.productId, x.quantity, x.note, i.userId],
+        `insert into fridge_stock(company_id,product_id,location,quantity,counted_at,note,updated_by_user_id)
+         values($1,$2,$6,$3,now(),$4,$5)
+         on conflict(company_id,product_id,location) do update set quantity=excluded.quantity,counted_at=now(),note=excluded.note,updated_by_user_id=excluded.updated_by_user_id`,
+        [i.companyId, x.productId, x.quantity, x.note, i.userId, location],
       );
       await recordAudit(c, {
         companyId: i.companyId,
@@ -1460,9 +1474,9 @@ export class FinanceService {
         entityType: "fridge_stock",
         entityId: x.productId,
         action: "fridge_stock.set",
-        after: x,
+        after: { ...x, location },
       });
-      return { productId: x.productId, quantity: x.quantity };
+      return { productId: x.productId, quantity: x.quantity, location };
     });
   }
   /**
@@ -1474,18 +1488,23 @@ export class FinanceService {
       const rows = (
         await c.query(
           `with ${stockCtes} select id "productId",name,unit,current_quantity::text quantity,fridge_quantity::text "fridgeQuantity",
+             fridge_local_quantity::text "fridgeLocalQuantity",fridge_garage_quantity::text "fridgeGarageQuantity",
              fridge_counted_at "fridgeCountedAt",package_label "packageLabel",units_per_package::text "unitsPerPackage"
            from stock_rows where shared order by name`,
         )
-      ).rows as Array<{ productId: string; name: string; unit: string; quantity: string; fridgeQuantity: string | null; fridgeCountedAt: Date | null; packageLabel: string | null; unitsPerPackage: string | null }>;
+      ).rows as Array<{ productId: string; name: string; unit: string; quantity: string; fridgeQuantity: string | null; fridgeLocalQuantity: string | null; fridgeGarageQuantity: string | null; fridgeCountedAt: Date | null; packageLabel: string | null; unitsPerPackage: string | null }>;
       return {
         potatoKg: rows[0]?.quantity ?? "0",
         fridgeKg: String(rows.reduce((sum, row) => sum + Number(row.fridgeQuantity ?? 0), 0)),
+        fridgeLocalKg: String(rows.reduce((sum, row) => sum + Number(row.fridgeLocalQuantity ?? 0), 0)),
+        fridgeGarageKg: String(rows.reduce((sum, row) => sum + Number(row.fridgeGarageQuantity ?? 0), 0)),
         items: rows.map((row) => ({
           productId: row.productId,
           name: row.name,
           unit: row.unit,
           fridgeQuantity: row.fridgeQuantity,
+          fridgeLocalQuantity: row.fridgeLocalQuantity,
+          fridgeGarageQuantity: row.fridgeGarageQuantity,
           fridgeCountedAt: row.fridgeCountedAt,
           packageLabel: row.packageLabel,
           unitsPerPackage: row.unitsPerPackage,
@@ -1507,11 +1526,15 @@ export class FinanceService {
     });
   }
   /** Nevera de una variedad de patata: fijar el total o sumar una tirada. */
-  async adjustPotatoFridge(i: SessionIdentity, x: { productId: string; quantity: string; mode: "set" | "add" | "subtract" }) {
+  async adjustPotatoFridge(i: SessionIdentity, x: { productId: string; quantity: string; mode: "set" | "add" | "subtract"; location?: FridgeLocation }) {
+    const location: FridgeLocation = x.location ?? "local";
     let quantity = x.quantity;
     if (x.mode === "add" || x.mode === "subtract") {
       const current = await withTenantTransaction(this.pool, i, async (c) =>
-        (await c.query(`with ${stockCtes} select shared,coalesce(fridge_quantity,0)::text fridge from stock_rows where id=$1`, [x.productId])).rows[0] as { shared: boolean; fridge: string } | undefined,
+        (await c.query(
+          `with ${stockCtes} select shared,coalesce(${location === "garage" ? "fridge_garage_quantity" : "fridge_local_quantity"},0)::text fridge from stock_rows where id=$1`,
+          [x.productId],
+        )).rows[0] as { shared: boolean; fridge: string } | undefined,
       );
       if (!current?.shared) throw new HttpError("not_found", 404);
       const delta = x.mode === "add" ? Number(x.quantity) : -Number(x.quantity);
@@ -1522,7 +1545,58 @@ export class FinanceService {
       );
       if (!check?.shared) throw new HttpError("not_found", 404);
     }
-    return this.setFridgeStock(i, { productId: x.productId, quantity, note: x.mode === "add" ? "Tirada" : x.mode === "subtract" ? "Tirada deshecha" : null });
+    return this.setFridgeStock(i, { productId: x.productId, quantity, location, note: x.mode === "add" ? "Tirada" : x.mode === "subtract" ? "Tirada deshecha" : null });
+  }
+  /**
+   * Estadísticas por semanas (lunes a domingo): pedidos recibidos, ventas por producto (facturas manuales y
+   * albaranes emitidos, como en el stock) y margen estimado con el coste actual de cada producto.
+   */
+  async weeklyStats(i: SessionIdentity, weeks: number) {
+    const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Madrid" });
+    const starts = weekStarts(today, weeks);
+    const first = starts[0]!;
+    return withTenantTransaction(this.pool, i, async (c) => {
+      const sales = (
+        await c.query(
+          `with ${stockCtes},
+           lines as(
+             select il.product_id,il.description,il.quantity,il.unit,il.line_subtotal,inv.issue_date
+               from invoice_lines il join invoices inv on inv.id=il.invoice_id and inv.status='issued' and inv.source_type='manual'
+             union all
+             select dl.product_id,dl.description,dl.quantity,dl.unit,dl.line_subtotal,d.issue_date
+               from delivery_note_lines dl join delivery_notes d on d.id=dl.delivery_note_id and d.status in('issued','invoiced')
+           ),sale_lines as(
+             select to_char(date_trunc('week',x.issue_date)::date,'YYYY-MM-DD') week_start,x.product_id,coalesce(p.name,x.description) name,p.unit product_unit,p.units_per_package,
+               case when p.id is null then null
+                    when x.unit=p.unit then x.quantity
+                    when x.unit='g' and p.unit='kg' then x.quantity/1000
+                    when x.unit='kg' and p.unit='g' then x.quantity*1000
+                    else null end qty,
+               x.line_subtotal base
+             from lines x left join products p on p.id=x.product_id
+             where x.issue_date>=$1::date
+           )
+           select s.week_start "weekStart",coalesce(s.product_id::text,'x:'||s.name) key,s.product_id "productId",s.name,s.product_unit unit,
+             max(s.units_per_package)::float "unitsPerPackage",sum(s.qty)::float qty,sum(s.base)::float base,max(sr.current_cost)::float cost
+           from sale_lines s left join stock_rows sr on sr.id=s.product_id
+           group by 1,2,3,4,5`,
+          [first],
+        )
+      ).rows as SaleRow[];
+      const orders = (
+        await c.query(
+          `select to_char(date_trunc('week',(o.created_at at time zone 'Europe/Madrid')::date)::date,'YYYY-MM-DD') "weekStart",
+             count(distinct o.id)::int orders,
+             coalesce(sum(l.quantity_ordered) filter(where l.unit='kg'),0)::float kg,
+             coalesce(sum(l.quantity_ordered) filter(where l.unit='bolsa'),0)::float bags
+           from customer_orders o left join customer_order_lines l on l.company_id=o.company_id and l.order_id=o.id
+           where o.status<>'cancelled' and (o.created_at at time zone 'Europe/Madrid')::date>=$1::date
+           group by 1`,
+          [first],
+        )
+      ).rows as OrderRow[];
+      return { ...buildWeeklyStats(starts, sales, orders), generatedAt: new Date().toISOString() };
+    });
   }
   async stockMovements(i: SessionIdentity, productId?: string) {
     return withTenantTransaction(this.pool, i, async (c) =>

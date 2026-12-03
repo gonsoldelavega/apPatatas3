@@ -143,6 +143,19 @@ function route(path: string, method: string, params: URLSearchParams, body: stri
   if (path === "/purchase-documents" && method === "POST") return json({ id: "demo-document", filename: "factura-demo.svg", mimeType: "image/svg+xml", byteSize: "1024", status: "needs_review", extractedData }, 201);
   if (path.startsWith("/purchase-documents/")) return new Response(invoiceSvg, { status: 200, headers: { "Content-Type": "image/svg+xml" } });
   if (path === "/recurring-expenses") return json(recurring);
+  if (path === "/stats/weekly") return json(demoStats());
+  if (path === "/stock/potato")
+    return json({
+      potatoKg: "1260", fridgeKg: "105", fridgeLocalKg: "75", fridgeGarageKg: "30",
+      items: [{ productId: "demo-product-peeled", name: "Patata pelada y cortada", unit: "kg", fridgeQuantity: "105", fridgeLocalQuantity: "75", fridgeGarageQuantity: "30", packageLabel: "Bolsa 2,5 kg", unitsPerPackage: "2.5", fridgeCountedAt: null }],
+    });
+  if (path === "/orders" && method === "GET")
+    return json({
+      items: [
+        { id: "demo-order-1", contactId: "demo-customer", contactName: "Bar Royal", dueDate: "2026-12-04", notes: null, deliverer: "Irene", status: "open", createdByName: "Demo", createdAt: "2026-12-01T09:00:00Z", completedAt: null, lines: [{ id: "l1", productId: null, description: "Patata pelada 2,5 kg", unit: "bolsa", quantityOrdered: "12", quantityDone: "4", quantityPending: "8" }] },
+        { id: "demo-order-2", contactId: "demo-customer-2", contactName: "Cafetería Mar", dueDate: "2026-12-05", notes: null, deliverer: null, status: "open", createdByName: "Demo", createdAt: "2026-12-02T09:00:00Z", completedAt: null, lines: [{ id: "l2", productId: null, description: "Agria panadera", unit: "kg", quantityOrdered: "30", quantityDone: "0", quantityPending: "30" }] },
+      ],
+    });
   if (path === "/stock") return json(stock);
   if (path === "/stock/movements") return json([]);
   if (path === "/production-runs") return json([]);
@@ -162,5 +175,34 @@ export function installDemoApi() {
     await new Promise((resolve) => window.setTimeout(resolve, 180));
     try { return route(path, method, parsed.searchParams, body); }
     catch { return json({ error: "demo_error" }, 500); }
+  };
+}
+
+
+/** Datos de ejemplo de las estadísticas (solo para el modo demostración). */
+function demoStats() {
+  const base = Date.parse("2026-10-12T00:00:00Z");
+  const weeks = Array.from({ length: 8 }, (_, k) => {
+    const sales = [820, 910, 880, 1010, 960, 1100, 1180, 540][k]!;
+    const kg = Math.round(sales / 1.5);
+    return {
+      weekStart: new Date(base + k * 7 * 86_400_000).toISOString().slice(0, 10),
+      orders: [14, 16, 15, 18, 17, 19, 21, 9][k]!,
+      ordersKg: kg * 0.5, ordersBags: kg / 5,
+      salesKg: kg, salesBase: sales, margin: Math.round(sales * 0.38), marginBase: sales,
+    };
+  });
+  const series = (key: string, name: string, bagKg: number | null, share: number, costPerUnit: number) => ({
+    key, productId: key, name, unit: "kg", bagKg, costPerUnit,
+    weeks: weeks.map((week) => {
+      const qty = Math.round(week.salesKg * share);
+      const base = Math.round(qty * (1.5 + share));
+      return { qty, base, margin: Math.round(base - qty * costPerUnit) };
+    }),
+  });
+  return {
+    weeks,
+    products: [series("p1", "Agria panadera", 2.5, 0.55, 0.6), series("p2", "Bastón 12 mm", 2.5, 0.3, 0.7), series("p3", "Ajo pelado 1 kg", null, 0.05, 4.5)],
+    generatedAt: new Date().toISOString(),
   };
 }

@@ -218,7 +218,7 @@
 /* Stock de patata en el inicio de los socios */
 .stock-quick__figures {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
   gap: 10px;
   margin-bottom: 12px;
 }
@@ -660,146 +660,6 @@
   color: #9b2c22;
 }
 
-/* Bolsas hechas: tipo, cantidad y cliente */
-.made-bags {
-  display: grid;
-  gap: 10px;
-  margin-top: 14px;
-  padding-top: 12px;
-  border-top: 1px solid var(--line, #e1e7f0);
-}
-.made-bags h3 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0;
-  font-size: 1rem;
-}
-.made-bags h3 svg {
-  width: 20px;
-  height: 20px;
-}
-.made-bags__form {
-  display: grid;
-  gap: 10px;
-}
-.made-bags__types {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.made-bags__types button {
-  min-height: 44px;
-  padding: 0 12px;
-  border: 1px solid var(--line, #d6deea);
-  border-radius: 999px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-}
-.made-bags__types button[aria-pressed="true"] {
-  border-color: transparent;
-  background: #2563c9;
-  color: #fff;
-}
-.made-bags__row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-}
-.made-bags label {
-  display: grid;
-  gap: 4px;
-}
-.made-bags label > span {
-  color: var(--muted, #64748b);
-  font-size: 0.85rem;
-}
-.made-bags input,
-.made-bags select {
-  width: 100%;
-  min-width: 0;
-  min-height: 44px;
-  padding: 0 12px;
-  border: 1px solid var(--line, #d6deea);
-  border-radius: 12px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-}
-.made-bags__list {
-  display: grid;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.made-bags__list li {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 0;
-  border-top: 1px solid var(--line, #e1e7f0);
-}
-.made-bags__list li > span {
-  display: grid;
-  flex: 1;
-  min-width: 0;
-}
-.made-bags__list small {
-  color: var(--muted, #64748b);
-}
-.made-bags__undo {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 44px;
-  height: 44px;
-  border: 1px solid var(--line, #d6deea);
-  border-radius: 12px;
-  background: transparent;
-  color: inherit;
-}
-.made-bags__done summary {
-  min-height: 44px;
-  display: flex;
-  align-items: center;
-  color: var(--muted, #64748b);
-}
-
-.made-bags__secondary {
-  min-height: 44px;
-  padding: 0 14px;
-  border: 1px solid var(--line, #d6deea);
-  border-radius: 12px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-}
-.made-bags__secondary:disabled {
-  opacity: 0.5;
-}
-
-.bag-detail-toggle {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  min-height: 44px;
-  padding: 6px 0;
-}
-.bag-detail-toggle input {
-  flex: none;
-  width: 22px;
-  height: 22px;
-  margin-top: 2px;
-}
-.bag-detail-toggle span {
-  display: grid;
-  gap: 2px;
-}
-.bag-detail-toggle small {
-  color: var(--muted, #64748b);
-}
 
 /* Convertir albaranes en factura: lista con casillas */
 .convert-sheet { display: grid; gap: 12px; max-height: min(92vh, 760px); overflow-y: auto; }
@@ -818,3 +678,11 @@
 .detail-link-card { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; align-items: center; margin: 0 0 12px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--ink); text-decoration: none; }
 .detail-link-card svg { width: 24px; height: 24px; color: var(--gold-deep, #a97919); }
 .detail-link-card small { display: block; color: var(--muted); }
+
+/* Quién reparte */
+.order-card__deliverer { display: flex; align-items: center; gap: 6px; margin: 4px 0 0; color: var(--muted); font-size: 0.85rem; }
+.order-card__deliverer svg { width: 16px; height: 16px; flex: none; }
+.order-card__deliverer select { min-height: 40px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; padding: 0 8px; }
+.deliverer-filter { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; }
+.deliverer-filter button { min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); font: inherit; cursor: pointer; }
+.deliverer-filter button[aria-pressed="true"] { background: var(--deep-2, #14213d); color: #fff; border-color: transparent; font-weight: 600; }

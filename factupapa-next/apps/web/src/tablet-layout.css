@@ -4,11 +4,11 @@
  * los formularios, fichas e importaciones siguen en columna estrecha porque así se leen mejor.
  */
 @media (min-width: 900px) {
-  .app-main .page:is(.dashboard-page, .more-page, .sales-page, .expenses-page, .stock-page, .workspace-page, .catalog-products-page, .documents-page, .gestoria-page, .calc-page) {
+  .app-main .page:is(.dashboard-page, .more-page, .sales-page, .expenses-page, .stock-page, .workspace-page, .catalog-products-page, .documents-page, .gestoria-page, .calc-page, .stats-page) {
     width: min(100%, 1240px);
     padding-inline: 32px;
   }
-  .app-shell:has(.page:is(.dashboard-page, .more-page, .sales-page, .expenses-page, .stock-page, .workspace-page, .catalog-products-page, .documents-page, .gestoria-page, .calc-page)) .app-brand-bar {
+  .app-shell:has(.page:is(.dashboard-page, .more-page, .sales-page, .expenses-page, .stock-page, .workspace-page, .catalog-products-page, .documents-page, .gestoria-page, .calc-page, .stats-page)) .app-brand-bar {
     width: min(100%, 1240px);
     padding-inline: 32px;
   }

@@ -241,6 +241,9 @@ export interface StockItem {
   sharedStock?: boolean;
   /** Bolsas o kg ya preparados en la nevera (recuento menos ventas posteriores); null si no se ha contado. */
   fridgeQuantity?: string | null;
+  /** Lo que hay en la nevera del local (descontadas las ventas posteriores) y en la del garaje. */
+  fridgeLocalQuantity?: string | null;
+  fridgeGarageQuantity?: string | null;
   fridgeCountedAt?: string | null;
   packageLabel?: string | null;
   unitsPerPackage?: string | null;

@@ -20,18 +20,19 @@ function CardShell({ className, to, children }: { className: string; to: string 
 }
 
 type Filter = "all" | ContactType | "inactive";
+// El orden es el de los botones: por defecto se ven solo los clientes.
 const filterLabels: Record<Filter, string> = {
-  all: "Activos",
   customer: "Clientes",
   supplier: "Proveedores",
   both: "Ambos",
+  all: "Todos",
   inactive: "Inactivos",
 };
 
 export function ContactsListPage() {
   const partner = useIsPartner();
   const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState<Filter>("all");
+  const [filter, setFilter] = useState<Filter>("customer");
   const [page, setPage] = useState(1);
   const contacts = useQuery({
     queryKey: ["contacts", search, filter, page],

@@ -153,6 +153,31 @@ test("pedido para un bar con 125 kg y 50 bolsas, creado por un socio", async () 
   assert.equal(order.lines[1].quantityPending, "50");
 });
 
+test("el pedido dice quién lo reparte (Irene o Roberto), se cambia y se quita; otro nombre se rechaza", async () => {
+  const created = await read(
+    await call("POST", "/orders", partnerToken, {
+      contactId: customerId,
+      dueDate: "2026-11-12",
+      deliverer: "Roberto",
+      lines: [{ description: "Patata pelada 2,5 kg", unit: "bolsa", quantity: "4" }],
+    }),
+  );
+  assert.equal(created.deliverer, "Roberto");
+  assert.equal((await read(await call("PATCH", `/orders/${created.id}`, partnerToken, { deliverer: "Irene" }))).deliverer, "Irene");
+  const day = await read(await call("GET", "/orders/delivery-day?date=2026-11-12", partnerToken));
+  assert.equal(day.items.find((stop: any) => stop.id === created.id)?.deliverer, "Irene", "el reparto del día lo trae");
+  assert.equal((await read(await call("PATCH", `/orders/${created.id}`, partnerToken, { deliverer: null }))).deliverer, null);
+  assert.equal((await call("PATCH", `/orders/${created.id}`, partnerToken, { deliverer: "Pepe" })).status, 400);
+  assert.equal(
+    (await call("POST", "/orders", partnerToken, { contactId: customerId, deliverer: "Pepe", lines: [{ description: "x", unit: "kg", quantity: "1" }] })).status,
+    400,
+  );
+  const without = await read(await call("POST", "/orders", partnerToken, { contactId: customerId, lines: [{ description: "x", unit: "kg", quantity: "1" }] }));
+  assert.equal(without.deliverer, null, "sin asignar por defecto");
+  assert.equal((await call("POST", `/orders/${without.id}/cancel`, partnerToken)).status, 200);
+  assert.equal((await call("POST", `/orders/${created.id}/cancel`, partnerToken)).status, 200);
+});
+
 test("al terminar el día: se han hecho 38 bolsas y quedan 12 pendientes", async () => {
   const response = await call("POST", `/orders/${orderId}/lines/${bagLine}/progress`, ownerToken, { delta: "38" });
   assert.equal(response.status, 200);

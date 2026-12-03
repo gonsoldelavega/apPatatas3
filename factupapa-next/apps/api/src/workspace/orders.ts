@@ -14,6 +14,18 @@ import {
   uuidValue,
 } from "./common.js";
 
+/** Quién reparte los pedidos. Para añadir a alguien más basta con ampliar esta lista. */
+export const DELIVERERS = ["Irene", "Roberto"] as const;
+export type Deliverer = (typeof DELIVERERS)[number];
+
+/** undefined = no se toca; null o vacío = sin asignar; si no, debe ser uno de los repartidores. */
+export function optionalDeliverer(value: unknown): Deliverer | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null || value === "") return null;
+  if (typeof value !== "string" || !(DELIVERERS as readonly string[]).includes(value)) throw new HttpError("invalid_request", 400);
+  return value as Deliverer;
+}
+
 export type OrderUnit = "kg" | "bolsa" | "unidad";
 const UNITS: readonly OrderUnit[] = ["kg", "bolsa", "unidad"];
 
@@ -49,6 +61,8 @@ export interface Order {
   contactName: string;
   dueDate: string | null;
   notes: string | null;
+  /** Quién lo reparte (Irene o Roberto); null si no se ha asignado. */
+  deliverer: Deliverer | null;
   status: "open" | "completed" | "cancelled";
   createdByName: string;
   createdAt: string;
@@ -78,7 +92,7 @@ export function fromMilli(milli: bigint): string {
 
 const orderSelect = `
   select o.id, o.contact_id "contactId", coalesce(c.trade_name, c.legal_name) "contactName",
-    o.due_date::text "dueDate", o.notes, o.status, o.created_by_name "createdByName",
+    o.due_date::text "dueDate", o.notes, o.deliverer, o.status, o.created_by_name "createdByName",
     o.created_at::text "createdAt", o.completed_at::text "completedAt",
     coalesce((
       select json_agg(json_build_object(
@@ -113,6 +127,7 @@ export interface OrderCreate {
   contactId: string;
   dueDate?: string | null | undefined;
   notes?: string | null | undefined;
+  deliverer?: Deliverer | null | undefined;
   lines: OrderLineInput[];
 }
 
@@ -133,19 +148,24 @@ export function validateOrderLine(raw: unknown): OrderLineInput {
 }
 
 export function validateOrderCreate(body: Record<string, unknown>): OrderCreate {
-  assertAllowedKeys(body, ["contactId", "dueDate", "notes", "lines"]);
+  assertAllowedKeys(body, ["contactId", "dueDate", "notes", "deliverer", "lines"]);
   if (!Array.isArray(body.lines) || body.lines.length < 1 || body.lines.length > 50) throw new HttpError("invalid_request", 400);
   return {
     contactId: uuidValue(body.contactId),
     dueDate: optionalDate(body.dueDate),
     notes: optionalTextValue(body.notes, 4000),
+    deliverer: optionalDeliverer(body.deliverer),
     lines: body.lines.map(validateOrderLine),
   };
 }
 
-export function validateOrderPatch(body: Record<string, unknown>): { dueDate?: string | null; notes?: string | null } {
-  assertAllowedKeys(body, ["dueDate", "notes"], true);
-  const result: { dueDate?: string | null; notes?: string | null } = {};
+export type OrderPatch = { dueDate?: string | null; notes?: string | null; deliverer?: Deliverer | null };
+
+export function validateOrderPatch(body: Record<string, unknown>): OrderPatch {
+  assertAllowedKeys(body, ["dueDate", "notes", "deliverer"], true);
+  const result: OrderPatch = {};
+  const deliverer = optionalDeliverer(body.deliverer);
+  if (deliverer !== undefined) result.deliverer = deliverer;
   const dueDate = optionalDate(body.dueDate);
   if (dueDate !== undefined) result.dueDate = dueDate;
   const notes = optionalTextValue(body.notes, 4000);
@@ -254,9 +274,9 @@ export class OrdersService {
       const contact = await client.query("select 1 from contacts where id = $1", [input.contactId]);
       if (!contact.rowCount) throw new HttpError("not_found", 404);
       const created = await client.query<{ id: string }>(
-        `insert into customer_orders (company_id, contact_id, due_date, notes, created_by_user_id, created_by_name)
-         values ($1, $2, $3, $4, $5, $6) returning id`,
-        [identity.companyId, input.contactId, input.dueDate ?? null, input.notes ?? null, identity.userId, actorName(identity)],
+        `insert into customer_orders (company_id, contact_id, due_date, notes, created_by_user_id, created_by_name, deliverer)
+         values ($1, $2, $3, $4, $5, $6, $7) returning id`,
+        [identity.companyId, input.contactId, input.dueDate ?? null, input.notes ?? null, identity.userId, actorName(identity), input.deliverer ?? null],
       );
       const orderId = created.rows[0]!.id;
       let position = 1;
@@ -267,7 +287,7 @@ export class OrdersService {
     });
   }
 
-  async update(identity: SessionIdentity, id: string, patch: { dueDate?: string | null; notes?: string | null }): Promise<Order> {
+  async update(identity: SessionIdentity, id: string, patch: OrderPatch): Promise<Order> {
     return withTenantTransaction(this.pool, identity, async (client) => {
       await this.requireOpen(client, id);
       const sets: string[] = [];
@@ -280,6 +300,11 @@ export class OrdersService {
         values.push(patch.notes);
         sets.push(`notes = $${values.length}`);
       }
+      if (patch.deliverer !== undefined) {
+        values.push(patch.deliverer);
+        sets.push(`deliverer = $${values.length}`);
+      }
+      if (!sets.length) return this.load(client, id, true);
       await client.query(`update customer_orders set ${sets.join(", ")} where id = $1`, values);
       return this.load(client, id, true);
     });

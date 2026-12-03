@@ -68,6 +68,7 @@ export function SalesDetailPage() {
   const partner = useIsPartner();
   const [newProductId, setNewProductId] = useState(""),
     [newQuantity, setNewQuantity] = useState("1"),
+    [newByKg, setNewByKg] = useState(false),
     [newDeliveryDate, setNewDeliveryDate] = useState(todayLocal()),
     [draftIssueDate, setDraftIssueDate] = useState(todayLocal()),
     [draftDueDate, setDraftDueDate] = useState(""),
@@ -346,6 +347,16 @@ export function SalesDetailPage() {
     },
   });
   const [convertOpen, setConvertOpen] = useState(false);
+  // Producto nuevo: por defecto se pide por bolsas/envases si los tiene; si no, la cantidad.
+  const newProduct = products.data?.items.find((product) => product.id === newProductId);
+  const newHasPackaging = Boolean(newProduct?.unitsPerPackage) && newProduct?.packageKind !== "none";
+  const newByPackages = newHasPackaging && !newByKg;
+  const newTyped = Number(newQuantity.replace(",", "."));
+  const newQuantityValue = Number.isFinite(newTyped)
+    ? newByPackages
+      ? Math.round(newTyped * Number(newProduct!.unitsPerPackage) * 10_000) / 10_000
+      : newTyped
+    : 0;
   /** «Correo»: abre el menú de compartir con el PDF adjunto; eliges Gmail (o el correo que quieras) y desde qué cuenta se envía. */
   const emailInvoice = () => {
     const current = documentQuery.data as Invoice | undefined;
@@ -755,7 +766,25 @@ export function SalesDetailPage() {
               <option value="">Selecciona</option>
               {products.data?.items.map((product) => <option value={product.id} key={product.id}>{product.name}</option>)}
             </SelectField>
-            <Field label="Cantidad" value={newQuantity} onChange={(e) => setNewQuantity(e.target.value)} />
+            {newHasPackaging && (
+              <div className="segmented segmented--compact" role="group" aria-label="Cómo introducir la cantidad">
+                <button type="button" className={!newByKg ? "active" : ""} onClick={() => setNewByKg(false)}>
+                  {newProduct?.packageKind === "bag" ? "Por bolsas" : "Por envases"}
+                </button>
+                <button type="button" className={newByKg ? "active" : ""} onClick={() => setNewByKg(true)}>
+                  Por {newProduct?.unit === "kg" ? "kg" : "cantidad"}
+                </button>
+              </div>
+            )}
+            <Field
+              label={newByPackages ? (newProduct?.packageKind === "bag" ? "Número de bolsas" : "Número de envases") : newProduct?.unit === "kg" ? "Cantidad en kg" : "Cantidad"}
+              inputMode="decimal"
+              value={newQuantity}
+              onChange={(e) => setNewQuantity(e.target.value)}
+            />
+            {newByPackages && newQuantityValue > 0 && (
+              <p className="field-help">Equivale a {formatQuantity(String(newQuantityValue))} {unitLabel(newProduct?.unit ?? "kg")}</p>
+            )}
             {!invoice && (
               <Field
                 label="Precio unitario (vacío = precio del cliente)"
@@ -776,11 +805,11 @@ export function SalesDetailPage() {
               variant="secondary"
               icon={<Plus />}
               busy={editLine.isPending}
-              disabled={!newProductId || Number(newQuantity.replace(",", ".")) <= 0}
+              disabled={!newProductId || !(newQuantityValue > 0)}
               onClick={() => editLine.mutate({
                 action: "add",
                 productId: newProductId,
-                quantity: newQuantity.replace(",", "."),
+                quantity: String(newQuantityValue),
                 unitPrice: newUnitPrice,
                 deliveryDate: newDeliveryDate,
               })}

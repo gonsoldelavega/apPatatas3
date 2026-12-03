@@ -23,12 +23,18 @@ export interface OrderProgressEvent {
   createdAt: string;
 }
 
+/** Quién reparte los pedidos. */
+export const DELIVERERS = ["Irene", "Roberto"] as const;
+export type Deliverer = (typeof DELIVERERS)[number];
+
 export interface Order {
   id: string;
   contactId: string;
   contactName: string;
   dueDate: string | null;
   notes: string | null;
+  /** Quién lo reparte; null si no se ha asignado. */
+  deliverer?: Deliverer | null;
   status: "open" | "completed" | "cancelled";
   createdByName: string;
   createdAt: string;
@@ -41,6 +47,7 @@ export interface OrderInput {
   contactId: string;
   dueDate?: string | null;
   notes?: string | null;
+  deliverer?: Deliverer | null;
   lines: Array<{ productId?: string | null; description?: string; unit: OrderUnit; quantity: string }>;
 }
 
@@ -146,6 +153,8 @@ export const ordersApi = {
   list: (status: "open" | "completed" | "cancelled" | "all" = "open") =>
     apiClient.request<{ items: Order[] }>(`/orders${query({ status })}`),
   create: (input: OrderInput) => apiClient.request<Order>("/orders", { method: "POST", body: json(input) }),
+  update: (orderId: string, patch: { deliverer?: Deliverer | null; dueDate?: string | null; notes?: string | null }) =>
+    apiClient.request<Order>(`/orders/${orderId}`, { method: "PATCH", body: json(patch) }),
   progress: (orderId: string, lineId: string, body: { delta: string } | { done: string }) =>
     apiClient.request<Order>(`/orders/${orderId}/lines/${lineId}/progress`, { method: "POST", body: json(body) }),
   cancel: (orderId: string) => apiClient.request<Order>(`/orders/${orderId}/cancel`, { method: "POST", body: "{}" }),

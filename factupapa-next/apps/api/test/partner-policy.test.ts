@@ -98,6 +98,7 @@ test("el espacio compartido no abre nada más de la cuenta ni los nombres de los
     ["DELETE", "/ledger/summary"],
     ["PUT", "/notes"],
     ["DELETE", "/orders"],
+    ["GET", "/stats/weekly"], // márgenes y costes: solo el maestro
     ["GET", `/ledger/entries/${id}/extra`],
     ["POST", `/orders/${id}/lines/no-uuid/progress`],
   ];

@@ -192,12 +192,18 @@ export function validateStockAdjustment(i: Json) {
     note: text(i.note, 1000),
   };
 }
+function fridgeLocation(value: unknown): "local" | "garage" {
+  if (value === undefined || value === null) return "local";
+  if (value !== "local" && value !== "garage") throw new HttpError("invalid_request", 400);
+  return value;
+}
+
 export function validateFridgeStock(i: Json) {
-  allowed(i, ["productId", "quantity", "note"]);
+  allowed(i, ["productId", "quantity", "note", "location"]);
   const quantity =
     typeof i.quantity === "string" || typeof i.quantity === "number" ? String(i.quantity).replace(",", ".") : "";
   if (!/^\d{1,12}(?:\.\d{1,4})?$/.test(quantity)) throw new HttpError("invalid_request", 400);
-  return { productId: uuid(i.productId, true)!, quantity, note: text(i.note, 500) };
+  return { productId: uuid(i.productId, true)!, quantity, note: text(i.note, 500), location: fridgeLocation(i.location) };
 }
 
 function nonNegative(value: unknown): string {
@@ -212,10 +218,10 @@ export function validatePotatoLevel(i: Json) {
 }
 
 export function validatePotatoFridge(i: Json) {
-  allowed(i, ["productId", "quantity", "mode"]);
+  allowed(i, ["productId", "quantity", "mode", "location"]);
   const mode: "set" | "add" = i.mode === "add" ? "add" : "set";
   if (i.mode !== "set" && i.mode !== "add") throw new HttpError("invalid_request", 400);
-  return { productId: uuid(i.productId, true)!, quantity: nonNegative(i.quantity), mode };
+  return { productId: uuid(i.productId, true)!, quantity: nonNegative(i.quantity), mode, location: fridgeLocation(i.location) };
 }
 
 export function validateStockLevel(i: Json) {
