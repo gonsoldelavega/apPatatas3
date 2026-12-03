@@ -1,5 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ApiError } from "../api/client";
 import { ArrowLeft, Save } from "lucide-react";
 import { useEffect } from "react";
 import { useForm } from "react-hook-form";
@@ -236,7 +237,9 @@ export function ContactFormPage() {
         )}
         {save.isError && (
           <div className="form-alert" role="alert">
-            No se ha podido guardar. Revisa los datos o posibles duplicados.
+            {save.error instanceof ApiError && save.error.code === "conflict"
+              ? "Ya existe un contacto con ese NIF. Puede estar inactivo: búscalo en Contactos > Inactivos y reactívalo en vez de crear otro."
+              : "No se ha podido guardar. Revisa los datos o posibles duplicados."}
           </div>
         )}
         <div className="sticky-submit">

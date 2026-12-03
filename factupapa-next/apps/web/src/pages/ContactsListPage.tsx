@@ -21,7 +21,7 @@ function CardShell({ className, to, children }: { className: string; to: string 
 
 type Filter = "all" | ContactType | "inactive";
 const filterLabels: Record<Filter, string> = {
-  all: "Todos",
+  all: "Activos",
   customer: "Clientes",
   supplier: "Proveedores",
   both: "Ambos",

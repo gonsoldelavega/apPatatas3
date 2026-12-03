@@ -857,6 +857,17 @@ test("CRUD tenant de contactos, productos y precios específicos", async (contex
         (await request("GET", "/me", undefined, tokenA)).status,
         200,
       );
+      // Inactivo no es borrar: sigue consultable, solo sale en el filtro de inactivos y se puede reactivar.
+      const listIds = async (query: string) =>
+        (((await (await request("GET", `/contacts?${query}&pageSize=100`, undefined, tokenA)).json()) as { items: Entity[] }).items).map((item) => item.id);
+      assert.ok(!(await listIds("isActive=true")).includes(contactA.id));
+      assert.ok((await listIds("isActive=false")).includes(contactA.id));
+      assert.ok((await listIds("")).includes(contactA.id));
+      const reactivated = await request("PATCH", `/contacts/${contactA.id}`, { isActive: true }, tokenA);
+      assert.equal(reactivated.status, 200);
+      assert.equal(((await reactivated.json()) as Entity).isActive, true);
+      assert.ok((await listIds("isActive=true")).includes(contactA.id));
+      assert.equal((await request("DELETE", `/contacts/${contactA.id}`, undefined, tokenA)).status, 204);
       const actions = await adminDatabase.pool.query<{ action: string }>(
         "select action from audit_events where action like 'contact.%' or action like 'product.%' or action like 'contact_product_price.%'",
       );

@@ -7,12 +7,13 @@ import {
   Phone,
   Search,
   Tag,
+  RotateCcw,
   Trash2,
   ReceiptText,
   WalletCards,
 } from "lucide-react";
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { accountsApi, contactsApi, pricingApi } from "../api/services";
 import type { EffectiveProduct } from "../api/types";
 import { PriceDialog } from "../pricing/PriceDialog";
@@ -27,7 +28,6 @@ import { PeopleSection } from "../contacts/PeopleSection";
 
 export function ContactDetailPage() {
   const { id = "" } = useParams();
-  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const toast = useToast();
   const [search, setSearch] = useState("");
@@ -47,13 +47,27 @@ export function ContactDetailPage() {
     queryFn: () => accountsApi.customer(id),
     enabled: contact.data?.type !== "supplier",
   });
+  const refreshContact = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["contacts"] }),
+      queryClient.invalidateQueries({ queryKey: ["contact", id] }),
+      queryClient.invalidateQueries({ queryKey: ["sales-filter-contacts"] }),
+    ]);
+  // Inactivo no es borrar: el contacto, sus facturas y sus datos fiscales se conservan y se puede reactivar.
   const deactivate = useMutation({
     mutationFn: () => contactsApi.deactivate(id),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["contacts"] });
-      toast.show("Contacto dado de baja");
-      navigate("/catalogo/contactos", { replace: true });
+      await refreshContact();
+      toast.show("Pasado a inactivo. Puedes reactivarlo cuando quieras.");
     },
+  });
+  const reactivate = useMutation({
+    mutationFn: () => contactsApi.update(id, { isActive: true }),
+    onSuccess: async () => {
+      await refreshContact();
+      toast.show("Reactivado: ya aparece al crear facturas, albaranes y pedidos.");
+    },
+    onError: () => toast.show("No se pudo reactivar. Inténtalo de nuevo."),
   });
   if (contact.isLoading) return <LoadingScreen label="Cargando contacto" />;
   if (contact.isError || !contact.data)
@@ -283,17 +297,34 @@ export function ContactDetailPage() {
           )}
         </section>
       )}
+      {!item.isActive && (
+        <section className="detail-card" aria-label="Contacto inactivo">
+          <p>
+            <strong>Inactivo.</strong> No aparece al crear facturas, albaranes, pedidos ni compras. Sus facturas,
+            cobros y datos fiscales se conservan tal cual.
+          </p>
+          <Button variant="secondary" icon={<RotateCcw />} busy={reactivate.isPending} onClick={() => reactivate.mutate()}>
+            Reactivar
+          </Button>
+        </section>
+      )}
       {item.isActive && (
         <Button
-          variant="danger"
+          variant="secondary"
           icon={<Trash2 />}
           busy={deactivate.isPending}
           onClick={async () => {
-            if (await askConfirm("¿Dar de baja este contacto? Sus datos se conservarán.", { danger: true }))
+            const pending = Number(account.data?.outstandingTotal ?? 0);
+            const warning = pending > 0 ? ` Tiene ${formatMoney(String(pending))} pendiente de cobro, que seguirá apareciendo en Cuentas.` : "";
+            if (
+              await askConfirm(
+                `¿Pasar a inactivo? No se borra nada: sus facturas, cobros y datos fiscales se conservan y podrás reactivarlo si vuelve.${warning}`,
+              )
+            )
               deactivate.mutate();
           }}
         >
-          Dar de baja
+          Pasar a inactivo
         </Button>
       )}
       {editing && (

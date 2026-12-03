@@ -200,7 +200,7 @@ export function SalesPage() {
 
   const contacts = useQuery({
     queryKey: ["sales-filter-contacts"],
-    queryFn: () => contactsApi.list({ isActive: true, pageSize: 100 }),
+    queryFn: () => contactsApi.list({ pageSize: 100 }), // incluye inactivos: sus albaranes y facturas antiguos siguen mostrando el nombre
   });
   const notes = useQuery({
     queryKey: ["delivery-notes", filters],
@@ -407,6 +407,7 @@ export function SalesPage() {
                 .map((contact) => (
                   <option value={contact.id} key={contact.id}>
                     {contact.tradeName || contact.legalName}
+                    {contact.isActive ? "" : " (inactivo)"}
                   </option>
                 ))}
             </SelectField>
