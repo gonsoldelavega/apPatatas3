@@ -323,10 +323,24 @@ export function DashboardPage() {
             </div>
           </div>
           <div className="result-card__metrics">
-            <div><span>Facturado</span><b>{data ? formatMoney(data.finance.sales) : "—"}</b></div>
+            <div><span>Ventas (facturas + albaranes)</span><b>{data ? formatMoney(String(Number(data.finance.sales) + Number(data.finance.deliveryNotes))) : "—"}</b></div>
             <div><span>Compras y gastos</span><b>{data ? formatMoney(String(Number(data.finance.purchases) + Number(data.finance.recurring))) : "—"}</b></div>
             <div><span>Pendiente de cobro</span><b>{data ? formatMoney(data.finance.receivables) : "—"}</b></div>
           </div>
+          {data && (
+            <details className="result-card__breakdown">
+              <summary>Cómo sale este resultado</summary>
+              <dl>
+                <div><dt>Facturas emitidas</dt><dd>{formatMoney(data.finance.sales)}</dd></div>
+                <div><dt>+ Albaranes sin facturar</dt><dd>{formatMoney(data.finance.deliveryNotes)}</dd></div>
+                <div className="is-total"><dt>= Ventas</dt><dd>{formatMoney(String(Number(data.finance.sales) + Number(data.finance.deliveryNotes)))}</dd></div>
+                <div><dt>− Compras confirmadas</dt><dd>{formatMoney(data.finance.purchases)}</dd></div>
+                <div><dt>− Gastos fijos del mes</dt><dd>{formatMoney(data.finance.recurring)}</dd></div>
+                <div className="is-total"><dt>= Resultado</dt><dd>{formatMoney(data.finance.balanceWithDeliveryNotes)}</dd></div>
+              </dl>
+              <p>Importes con IVA, igual que las facturas y las compras. Los albaranes ya facturados cuentan una sola vez, como factura.</p>
+            </details>
+          )}
         </section>
       )}
 

@@ -560,3 +560,12 @@
   color: #fff;
   font-weight: 800;
 }
+
+/* Cómo sale el resultado de la tarjeta de Inicio */
+.result-card__breakdown { margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: rgb(255 255 255 / 8%); color: inherit; }
+.result-card__breakdown summary { cursor: pointer; min-height: 36px; display: flex; align-items: center; font-weight: 600; }
+.result-card__breakdown dl { margin: 8px 0 0; display: grid; gap: 4px; }
+.result-card__breakdown dl > div { display: flex; justify-content: space-between; gap: 10px; font-variant-numeric: tabular-nums; }
+.result-card__breakdown dt, .result-card__breakdown dd { margin: 0; }
+.result-card__breakdown .is-total { padding-top: 4px; border-top: 1px solid rgb(255 255 255 / 20%); font-weight: 700; }
+.result-card__breakdown p { margin: 8px 0 0; font-size: 0.74rem; opacity: 0.8; }

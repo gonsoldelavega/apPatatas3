@@ -120,3 +120,15 @@ test("estadísticas semanales: pedidos, ventas por producto y margen estimado co
   assert.deepEqual(product.weeks.map((week) => week.base), [0, 150, 80]);
   assert.equal(product.weeks[1]!.margin, 90);
 });
+
+test("el resumen de Inicio suma facturas y albaranes con IVA y resta compras y gastos fijos", async () => {
+  const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Madrid" });
+  const summary = (await finance.summary(owner, { from: starts[0]!, to: today })) as Record<string, string>;
+  // Albaranes emitidos sin facturar: (100 kg x 1,50 + 50 kg x 1,60) = 230 + 4 % de IVA. Compra: 100 kg x 0,60 + 4 %.
+  assert.equal(Number(summary.deliveryNotes), 239.2);
+  assert.equal(Number(summary.sales), 0);
+  assert.equal(Number(summary.purchases), 62.4);
+  assert.equal(Number(summary.recurring), 0);
+  assert.equal(Number(summary.balance), -62.4, "legal, sin albaranes");
+  assert.equal(Number(summary.balanceWithDeliveryNotes), 176.8, "239,20 - 62,40");
+});
