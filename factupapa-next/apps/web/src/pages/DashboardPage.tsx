@@ -338,7 +338,7 @@ export function DashboardPage() {
                 <div><dt>− Gastos fijos del mes</dt><dd>{formatMoney(data.finance.recurring)}</dd></div>
                 <div className="is-total"><dt>= Resultado</dt><dd>{formatMoney(data.finance.balanceWithDeliveryNotes)}</dd></div>
               </dl>
-              <p>Importes con IVA, igual que las facturas y las compras. Los albaranes ya facturados cuentan una sola vez, como factura.</p>
+              <p>Las facturas y las compras llevan IVA. Los albaranes van sin IVA: solo lo llevarán si pasan a factura, y entonces cuentan una sola vez, como factura.</p>
             </details>
           )}
         </section>
