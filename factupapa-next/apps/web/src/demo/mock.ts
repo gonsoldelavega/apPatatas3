@@ -143,7 +143,7 @@ function route(path: string, method: string, params: URLSearchParams, body: stri
   if (path === "/purchase-documents" && method === "POST") return json({ id: "demo-document", filename: "factura-demo.svg", mimeType: "image/svg+xml", byteSize: "1024", status: "needs_review", extractedData }, 201);
   if (path.startsWith("/purchase-documents/")) return new Response(invoiceSvg, { status: 200, headers: { "Content-Type": "image/svg+xml" } });
   if (path === "/recurring-expenses") return json(recurring);
-  if (path === "/stats/weekly") return json(demoStats());
+  if (path === "/stats/live") return json(demoStats());
   if (path === "/stock/potato")
     return json({
       potatoKg: "1260", fridgeKg: "105", fridgeLocalKg: "75", fridgeGarageKg: "30",
@@ -180,30 +180,22 @@ export function installDemoApi() {
 }
 
 
-/** Datos de ejemplo de las estadísticas (solo para el modo demostración). */
+/** Datos de ejemplo de las estadísticas en directo (solo para el modo demostración): hoy es miércoles. */
 function demoStats() {
-  const base = Date.parse("2026-10-12T00:00:00Z");
-  const weeks = Array.from({ length: 8 }, (_, k) => {
-    const sales = [820, 910, 880, 1010, 960, 1100, 1180, 540][k]!;
-    const kg = Math.round(sales / 1.5);
-    return {
-      weekStart: new Date(base + k * 7 * 86_400_000).toISOString().slice(0, 10),
-      orders: [14, 16, 15, 18, 17, 19, 21, 9][k]!,
-      ordersKg: kg * 0.5, ordersBags: kg / 5,
-      salesKg: kg, salesBase: sales, margin: Math.round(sales * 0.38), marginBase: sales,
-    };
-  });
-  const series = (key: string, name: string, bagKg: number | null, share: number, costPerUnit: number) => ({
-    key, productId: key, name, unit: "kg", bagKg, costPerUnit,
-    weeks: weeks.map((week) => {
-      const qty = Math.round(week.salesKg * share);
-      const base = Math.round(qty * (1.5 + share));
-      return { qty, base, margin: Math.round(base - qty * costPerUnit) };
-    }),
+  const monday = Date.parse("2026-12-07T00:00:00Z");
+  const iso = (offset: number) => new Date(monday + offset * 86_400_000).toISOString().slice(0, 10);
+  const lastSales = [210, 180, 240, 190, 260, 130, 0];
+  const thisSales = [230, 150, 120, 0, 0, 0, 0];
+  const day = (date: string, sales: number, orders: number) => ({ date, orders, ordersKg: orders * 12, ordersBags: orders * 6, salesKg: Math.round(sales / 1.5), salesBase: sales, margin: Math.round(sales * 0.4), marginBase: sales });
+  const week = (start: number, sales: number[], orders: number[]) => sales.map((value, k) => day(iso(start + k), value, orders[k]!));
+  const product = (key: string, name: string, bagKg: number | null, share: number, cost: number) => ({
+    key, productId: key, name, unit: "kg", bagKg, costPerUnit: cost,
+    days: [lastSales, thisSales].map((sales) => sales.map((value) => { const qty = Math.round((value / 1.5) * share); const base = Math.round(qty * 1.6); return { qty, base, margin: Math.round(base - qty * cost) }; })),
   });
   return {
-    weeks,
-    products: [series("p1", "Agria panadera", 2.5, 0.55, 0.6), series("p2", "Bastón 12 mm", 2.5, 0.3, 0.7), series("p3", "Ajo pelado 1 kg", null, 0.05, 4.5)],
+    today: iso(2), dayIndex: 2, weekStarts: [iso(-7), iso(0)],
+    days: [week(-7, lastSales, [3, 2, 4, 3, 4, 2, 0]), week(0, thisSales, [4, 2, 3, 0, 0, 0, 0])],
+    products: [product("p1", "Agria panadera", 2.5, 0.6, 0.6), product("p2", "Bastón 12 mm", 2.5, 0.3, 0.7), product("p3", "Ajo pelado 1 kg", null, 0.1, 4.5)],
     generatedAt: new Date().toISOString(),
   };
 }

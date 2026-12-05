@@ -1,5 +1,5 @@
 import { apiClient } from "./client";
-import type { WeeklyStats } from "../stats/stats-helpers";
+import type { LiveStats } from "../stats/stats-helpers";
 import { bagDetailEnabled } from "../utils/pdf-preferences";
 import type {
   Contact,
@@ -650,9 +650,9 @@ export const FRIDGE_LOCATIONS: ReadonlyArray<{ value: FridgeLocation; label: str
   { value: "garage", label: "Nevera del garaje" },
 ];
 
-/** Estadísticas semanales (solo el maestro). */
+/** Estadísticas en directo: esta semana frente a la anterior, día a día. */
 export const statsApi = {
-  weekly: (weeks = 8) => apiClient.request<WeeklyStats>(`/stats/weekly?weeks=${weeks}`),
+  live: () => apiClient.request<LiveStats>("/stats/live"),
 };
 
 export interface PotatoOverview {

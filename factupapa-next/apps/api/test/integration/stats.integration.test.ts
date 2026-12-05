@@ -5,7 +5,7 @@ import type { SessionIdentity } from "../../src/auth/repository.js";
 import { createDatabaseProbe, withTenantTransaction, type Database } from "../../src/database/client.js";
 import { DeliveryNoteService } from "../../src/delivery-notes/service.js";
 import { FinanceService } from "../../src/finance/service.js";
-import { addDays, weekStarts } from "../../src/finance/weekly-stats.js";
+import { addDays, dayIndexOf, mondayOf } from "../../src/finance/live-stats.js";
 import { OrdersService } from "../../src/workspace/orders.js";
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -14,7 +14,9 @@ let api: Database;
 let admin: Database;
 let owner: SessionIdentity;
 let finance: FinanceService;
-let starts: string[] = [];
+let today = "";
+let previousMonday = "";
+let currentMonday = "";
 
 before(async () => {
   assert.ok(databaseUrl && adminUrl);
@@ -33,8 +35,9 @@ before(async () => {
   owner = { ...row.rows[0]!, familyId: "00000000-0000-4000-8000-0000000000cc", email: "stats@example.test", displayName: "Owner Stats", companyName: "Estadisticas", role: "owner" };
   finance = new FinanceService(api.pool);
 
-  const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Madrid" });
-  starts = weekStarts(today, 3);
+  today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Madrid" });
+  currentMonday = mondayOf(today);
+  previousMonday = addDays(currentMonday, -7);
 
   const { customerId, productId, supplierId } = await withTenantTransaction(api.pool, owner, async (client) => {
     const customer = await client.query<{ id: string }>(
@@ -57,25 +60,25 @@ before(async () => {
   const purchase = (await finance.createPurchase(owner, {
     supplierId,
     supplierInvoiceNumber: "ST-1",
-    issueDate: starts[0]!,
+    issueDate: previousMonday,
     category: "mercancia",
     status: "draft",
     lines: [{ productId, description: "Agria panadera", quantity: "100", unit: "kg", unitCost: "0.6", taxRate: "4" }],
   } as unknown as Parameters<FinanceService["createPurchase"]>[1])) as { id: string };
   await finance.transitionPurchase(owner, purchase.id, "confirmed");
 
-  // Ventas: la semana pasada 100 kg a 1,50 (150 €) y esta semana 50 kg a 1,60 (80 €), como albaranes emitidos.
+  // Ventas como albaranes emitidos: el martes de la semana pasada 100 kg a 1,50 (150 €) y el lunes de esta 50 kg a 1,60 (80 €).
   const delivery = new DeliveryNoteService(api.pool);
-  for (const [issueDate, quantity, unitPrice] of [[addDays(starts[1]!, 1), "100", "1.5"], [starts[2]!, "50", "1.6"]] as const) {
+  for (const [issueDate, quantity, unitPrice] of [[addDays(previousMonday, 1), "100", "1.5"], [currentMonday, "50", "1.6"]] as const) {
     const note = await delivery.create(owner, { contactId: customerId, series: "ST", issueDate });
     await delivery.addLine(owner, note!.id, { productId, quantity, unitPrice });
     await delivery.issue(owner, note!.id);
   }
   // Un albarán sin emitir no cuenta.
-  const draft = await delivery.create(owner, { contactId: customerId, series: "ST", issueDate: starts[2]! });
+  const draft = await delivery.create(owner, { contactId: customerId, series: "ST", issueDate: currentMonday });
   await delivery.addLine(owner, draft!.id, { productId, quantity: "999", unitPrice: "1.5" });
 
-  // Pedidos de esta semana: uno con 20 bolsas y 30 kg y otro cancelado (no cuenta).
+  // Pedidos de hoy: uno con 20 bolsas y 30 kg y otro cancelado (no cuenta).
   const orders = new OrdersService(api.pool);
   await orders.create(owner, {
     contactId: customerId,
@@ -93,37 +96,37 @@ after(async () => {
   await admin.pool.end();
 });
 
-test("estadísticas semanales: pedidos, ventas por producto y margen estimado con el coste de las compras", async () => {
-  const stats = await finance.weeklyStats(owner, 3);
-  assert.deepEqual(stats.weeks.map((week) => week.weekStart), starts);
-  const [older, last, current] = stats.weeks as [typeof stats.weeks[number], typeof stats.weeks[number], typeof stats.weeks[number]];
+test("estadísticas en directo: esta semana día a día frente a la anterior, con pedidos, ventas por producto y margen", async () => {
+  const stats = await finance.liveStats(owner);
+  assert.equal(stats.today, today);
+  assert.equal(stats.dayIndex, dayIndexOf(today));
+  assert.deepEqual(stats.weekStarts, [previousMonday, currentMonday]);
+  const [previous, current] = stats.days;
+  assert.equal(previous.length, 7);
+  assert.equal(current.length, 7);
 
-  assert.equal(older.salesBase, 0);
-  assert.equal(last.salesKg, 100);
-  assert.equal(last.salesBase, 150);
-  assert.equal(last.margin, 90, "150 € de venta menos 100 kg a 0,60 €");
-  assert.equal(current.salesKg, 50);
-  assert.equal(current.salesBase, 80);
-  assert.equal(current.margin, 50, "80 € menos 50 kg a 0,60 €");
-  assert.equal(current.marginBase, 80);
+  assert.equal(previous[1]!.salesKg, 100, "martes de la semana anterior");
+  assert.equal(previous[1]!.salesBase, 150);
+  assert.equal(previous[1]!.margin, 90, "150 € menos 100 kg a 0,60 €");
+  assert.equal(current[0]!.salesKg, 50, "lunes de esta semana");
+  assert.equal(current[0]!.salesBase, 80);
+  assert.equal(current[0]!.margin, 50);
 
-  assert.equal(current.orders, 1, "el pedido cancelado no cuenta");
-  assert.equal(current.ordersBags, 20);
-  assert.equal(current.ordersKg, 30);
-  assert.equal(last.orders, 0);
+  const todayCell = current[stats.dayIndex]!;
+  assert.equal(todayCell.orders, 1, "el pedido cancelado no cuenta");
+  assert.equal(todayCell.ordersBags, 20);
+  assert.equal(todayCell.ordersKg, 30);
 
   const product = stats.products.find((item) => item.name === "Agria panadera");
   assert.ok(product);
   assert.equal(product.bagKg, 2.5);
   assert.equal(product.costPerUnit, 0.6);
-  assert.deepEqual(product.weeks.map((week) => week.qty), [0, 100, 50]);
-  assert.deepEqual(product.weeks.map((week) => week.base), [0, 150, 80]);
-  assert.equal(product.weeks[1]!.margin, 90);
+  assert.equal(product.days[0][1]!.qty, 100);
+  assert.equal(product.days[1][0]!.qty, 50);
 });
 
 test("el resumen de Inicio suma facturas (con IVA) y albaranes (sin IVA) y resta compras y gastos fijos", async () => {
-  const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Madrid" });
-  const summary = (await finance.summary(owner, { from: starts[0]!, to: today })) as Record<string, string>;
+  const summary = (await finance.summary(owner, { from: previousMonday, to: today })) as Record<string, string>;
   // Albaranes emitidos sin facturar: 100 kg x 1,50 + 50 kg x 1,60 = 230, SIN IVA (el IVA solo llega si pasan a factura).
   // Compra: 100 kg x 0,60 + 4 % de IVA.
   assert.equal(Number(summary.deliveryNotes), 230);

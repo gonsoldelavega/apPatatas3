@@ -1,5 +1,5 @@
-export interface WeekSummary {
-  weekStart: string;
+export interface DayTotals {
+  date: string;
   orders: number;
   ordersKg: number;
   ordersBags: number;
@@ -9,70 +9,90 @@ export interface WeekSummary {
   marginBase: number;
 }
 
-export interface ProductSeries {
+export interface ProductDay {
+  qty: number;
+  base: number;
+  margin: number | null;
+}
+
+export interface ProductLive {
   key: string;
   productId: string | null;
   name: string;
   unit: string | null;
   bagKg: number | null;
   costPerUnit: number | null;
-  weeks: Array<{ qty: number; base: number; margin: number | null }>;
+  /** [semana anterior, esta semana] × 7 días (lunes a domingo). */
+  days: [ProductDay[], ProductDay[]];
 }
 
-export interface WeeklyStats {
-  weeks: WeekSummary[];
-  products: ProductSeries[];
+export interface LiveStats {
+  today: string;
+  /** Día de la semana de hoy: 0 = lunes … 6 = domingo. */
+  dayIndex: number;
+  weekStarts: [string, string];
+  days: [DayTotals[], DayTotals[]];
+  products: ProductLive[];
   generatedAt: string;
+}
+
+export type Metric = "orders" | "kg" | "sales" | "margin";
+
+export function metricValue(day: DayTotals, metric: Metric): number {
+  return metric === "orders" ? day.orders : metric === "kg" ? day.salesKg : metric === "sales" ? day.salesBase : day.margin;
+}
+
+/** Suma de los días 0..last (ambos incluidos). */
+export function sumUpTo<T>(days: T[], last: number, pick: (day: T) => number): number {
+  return days.slice(0, Math.max(0, last + 1)).reduce((sum, day) => sum + pick(day), 0);
+}
+
+/** Acumulado día a día: [1, 2, 3] → [1, 3, 6]. */
+export function cumulative(values: number[]): number[] {
+  let total = 0;
+  return values.map((value) => (total += value));
 }
 
 export type Trend = "up" | "down" | "flat" | "new" | "none";
 
 export interface Comparison {
-  /** Variación respecto a la media de las semanas anteriores, en %; null si no hay con qué comparar. */
+  /** Variación respecto a la referencia, en %; null si no hay con qué comparar. */
   pct: number | null;
-  /** Media de las semanas con las que se compara. */
-  average: number;
+  diff: number;
   trend: Trend;
 }
 
-const mean = (values: number[]) => (values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 0);
-
-/** Compara una semana con la media de las anteriores. Menos de 2 % de diferencia se considera igual. */
-export function compare(value: number, previous: number[]): Comparison {
-  const average = mean(previous);
-  if (!previous.length) return { pct: null, average, trend: "none" };
-  if (average === 0) return { pct: null, average, trend: value > 0 ? "new" : "flat" };
-  const pct = ((value - average) / Math.abs(average)) * 100;
-  return { pct, average, trend: Math.abs(pct) < 2 ? "flat" : pct > 0 ? "up" : "down" };
+/** Compara un valor con una referencia. Menos de 2 % de diferencia se considera igual. */
+export function compare(value: number, reference: number): Comparison {
+  const diff = value - reference;
+  if (reference === 0) return { pct: null, diff, trend: value > 0 ? "new" : "flat" };
+  const pct = (diff / Math.abs(reference)) * 100;
+  return { pct, diff, trend: Math.abs(pct) < 2 ? "flat" : pct > 0 ? "up" : "down" };
 }
 
-/** Reparte las semanas: la actual (en curso), la última completa y hasta 4 anteriores para comparar. */
-export function splitWeeks<T>(weeks: T[], baselineSize = 4): { current: T | undefined; last: T | undefined; previous: T[] } {
-  const current = weeks.length >= 1 ? weeks[weeks.length - 1] : undefined;
-  const last = weeks.length >= 2 ? weeks[weeks.length - 2] : undefined;
-  const previous = weeks.length >= 3 ? weeks.slice(Math.max(0, weeks.length - 2 - baselineSize), weeks.length - 2) : [];
-  return { current, last, previous };
+/** «+12 %», «−8 %», «igual», «nuevo» (no hubo nada con lo que comparar). */
+export function changeText(comparison: Comparison): string {
+  if (comparison.trend === "new") return "nuevo";
+  if (comparison.trend === "flat") return "igual";
+  return `${comparison.trend === "up" ? "+" : "−"}${Math.round(Math.abs(comparison.pct ?? 0))} %`;
 }
 
+/** Porcentaje de la semana pasada completa que ya llevamos esta semana (0 si la semana pasada fue 0). */
+export function reachedPct(value: number, lastWeekTotal: number): number | null {
+  return lastWeekTotal > 0 ? Math.round((value / lastWeekTotal) * 100) : null;
+}
+
+export const WEEKDAYS_SHORT = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"] as const;
+export const WEEKDAYS_LONG = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"] as const;
 const MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 
-/** «30 nov» */
+/** «9 dic» */
 export function shortDay(isoDate: string): string {
   const [, month = 1, day = 1] = isoDate.split("-").map(Number);
   return `${day} ${MONTHS[(month - 1) % 12]}`;
 }
 
-/** «30 nov – 6 dic» para la semana que empieza en `weekStart` (lunes a domingo). */
-export function weekLabel(weekStart: string): string {
-  const end = new Date(Date.parse(`${weekStart}T00:00:00Z`) + 6 * 86_400_000).toISOString().slice(0, 10);
-  return `${shortDay(weekStart)} – ${shortDay(end)}`;
-}
-
-/** Texto de la variación: «+12 %», «−8 %», «igual», «nuevo» o «sin datos». */
-export function changeText(comparison: Comparison): string {
-  if (comparison.trend === "none") return "sin datos para comparar";
-  if (comparison.trend === "new") return "nuevo esta semana";
-  if (comparison.trend === "flat") return "igual que de costumbre";
-  const rounded = Math.round(Math.abs(comparison.pct ?? 0));
-  return `${comparison.trend === "up" ? "+" : "−"}${rounded} % sobre la media`;
+/** «miércoles 9 dic» */
+export function todayLabel(isoDate: string, dayIndex: number): string {
+  return `${WEEKDAYS_LONG[dayIndex]} ${shortDay(isoDate)}`;
 }

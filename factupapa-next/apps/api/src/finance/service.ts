@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { buildWeeklyStats, weekStarts, type OrderRow, type SaleRow } from "./weekly-stats.js";
+import { buildLiveStats, liveWindow, type OrderDayRow, type SaleDayRow } from "./live-stats.js";
 import {
   DeleteObjectCommand,
   GetObjectCommand,
@@ -1557,13 +1557,12 @@ export class FinanceService {
     return this.setFridgeStock(i, { productId: x.productId, quantity, location, note: x.mode === "add" ? "Tirada" : x.mode === "subtract" ? "Tirada deshecha" : null });
   }
   /**
-   * Estadísticas por semanas (lunes a domingo): pedidos recibidos, ventas por producto (facturas manuales y
-   * albaranes emitidos, como en el stock) y margen estimado con el coste actual de cada producto.
+   * Esta semana en directo frente a la anterior, día a día (lunes a domingo): pedidos recibidos, ventas por producto
+   * (facturas manuales y albaranes emitidos, como en el stock) y margen estimado con el coste actual de cada producto.
    */
-  async weeklyStats(i: SessionIdentity, weeks: number) {
+  async liveStats(i: SessionIdentity) {
     const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Madrid" });
-    const starts = weekStarts(today, weeks);
-    const first = starts[0]!;
+    const { from, to } = liveWindow(today);
     return withTenantTransaction(this.pool, i, async (c) => {
       const sales = (
         await c.query(
@@ -1575,7 +1574,7 @@ export class FinanceService {
              select dl.product_id,dl.description,dl.quantity,dl.unit,dl.line_subtotal,d.issue_date
                from delivery_note_lines dl join delivery_notes d on d.id=dl.delivery_note_id and d.status in('issued','invoiced')
            ),sale_lines as(
-             select to_char(date_trunc('week',x.issue_date)::date,'YYYY-MM-DD') week_start,x.product_id,coalesce(p.name,x.description) name,p.unit product_unit,p.units_per_package,
+             select to_char(x.issue_date,'YYYY-MM-DD') as sale_day,x.product_id,coalesce(p.name,x.description) name,p.unit product_unit,p.units_per_package,
                case when p.id is null then null
                     when x.unit=p.unit then x.quantity
                     when x.unit='g' and p.unit='kg' then x.quantity/1000
@@ -1583,28 +1582,28 @@ export class FinanceService {
                     else null end qty,
                x.line_subtotal base
              from lines x left join products p on p.id=x.product_id
-             where x.issue_date>=$1::date
+             where x.issue_date between $1::date and $2::date
            )
-           select s.week_start "weekStart",coalesce(s.product_id::text,'x:'||s.name) key,s.product_id "productId",s.name,s.product_unit unit,
+           select s.sale_day "date",coalesce(s.product_id::text,'x:'||s.name) key,s.product_id "productId",s.name,s.product_unit unit,
              max(s.units_per_package)::float "unitsPerPackage",sum(s.qty)::float qty,sum(s.base)::float base,max(sr.current_cost)::float cost
            from sale_lines s left join stock_rows sr on sr.id=s.product_id
            group by 1,2,3,4,5`,
-          [first],
+          [from, to],
         )
-      ).rows as SaleRow[];
+      ).rows as SaleDayRow[];
       const orders = (
         await c.query(
-          `select to_char(date_trunc('week',(o.created_at at time zone 'Europe/Madrid')::date)::date,'YYYY-MM-DD') "weekStart",
+          `select to_char((o.created_at at time zone 'Europe/Madrid')::date,'YYYY-MM-DD') "date",
              count(distinct o.id)::int orders,
              coalesce(sum(l.quantity_ordered) filter(where l.unit='kg'),0)::float kg,
              coalesce(sum(l.quantity_ordered) filter(where l.unit='bolsa'),0)::float bags
            from customer_orders o left join customer_order_lines l on l.company_id=o.company_id and l.order_id=o.id
-           where o.status<>'cancelled' and (o.created_at at time zone 'Europe/Madrid')::date>=$1::date
+           where o.status<>'cancelled' and (o.created_at at time zone 'Europe/Madrid')::date between $1::date and $2::date
            group by 1`,
-          [first],
+          [from, to],
         )
-      ).rows as OrderRow[];
-      return { ...buildWeeklyStats(starts, sales, orders), generatedAt: new Date().toISOString() };
+      ).rows as OrderDayRow[];
+      return { ...buildLiveStats(today, sales, orders), generatedAt: new Date().toISOString() };
     });
   }
   async stockMovements(i: SessionIdentity, productId?: string) {

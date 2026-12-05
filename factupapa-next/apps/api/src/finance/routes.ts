@@ -110,10 +110,8 @@ export function createFinanceRoutes(
       );
       return true;
     }
-    if (url.pathname === "/stats/weekly" && request.method === "GET") {
-      const raw = Number(url.searchParams.get("weeks") ?? 8),
-        weeks = Number.isInteger(raw) && raw >= 2 && raw <= 26 ? raw : 8;
-      json(response, 200, await finance.weeklyStats(id, weeks));
+    if (url.pathname === "/stats/live" && request.method === "GET") {
+      json(response, 200, await finance.liveStats(id));
       return true;
     }
     if (url.pathname === "/finance/monthly" && request.method === "GET") {
