@@ -338,6 +338,21 @@ export function DashboardPage() {
                 <div><dt>− Gastos fijos del mes</dt><dd>{formatMoney(data.finance.recurring)}</dd></div>
                 <div className="is-total"><dt>= Resultado</dt><dd>{formatMoney(data.finance.balanceWithDeliveryNotes)}</dd></div>
               </dl>
+              {(() => {
+                const nc = data.finance.notCounted;
+                const rows = nc
+                  ? ([["compras en borrador", nc.purchaseDrafts, "/gastos"], ["facturas en borrador", nc.invoiceDrafts, "/ventas"], ["albaranes en borrador", nc.noteDrafts, "/ventas"]] as const).filter(([, item]) => item.count > 0)
+                  : [];
+                return rows.length ? (
+                  <p role="status">
+                    <b>Sin contar todavía:</b>{" "}
+                    {rows.map(([label, item], index) => (
+                      <span key={label}>{index ? " · " : ""}{item.count} {label} ({formatMoney(item.total)})</span>
+                    ))}
+                    . No entran en el resultado hasta que los confirmes o emitas.
+                  </p>
+                ) : null;
+              })()}
               <p>Las facturas y las compras llevan IVA. Los albaranes van sin IVA: solo lo llevarán si pasan a factura, y entonces cuentan una sola vez, como factura.</p>
             </details>
           )}
@@ -478,8 +493,8 @@ export function DashboardPage() {
               <ComposedChart
                 data={data.monthly.map((row) => ({
                   label: monthLabel(row.month),
-                  Ingresos: Number(row.sales),
-                  Balance: Number(row.balance),
+                  Ingresos: Number(row.sales) + Number(row.deliveryNotes ?? 0),
+                  Balance: Number(row.balanceWithDeliveryNotes ?? row.balance),
                 }))}
                 margin={{ top: 12, right: 8, left: 0, bottom: 0 }}
               >

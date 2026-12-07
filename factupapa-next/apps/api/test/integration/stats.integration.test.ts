@@ -136,3 +136,45 @@ test("el resumen de Inicio suma facturas (con IVA) y albaranes (sin IVA) y resta
   assert.equal(Number(summary.balance), -62.4, "legal, sin albaranes");
   assert.equal(Number(summary.balanceWithDeliveryNotes), 167.6, "230 - 62,40");
 });
+
+test("el balance de Inicio y el gráfico mensual usan las mismas reglas y los borradores se avisan como «sin contar»", async () => {
+  const monthStart = `${today.slice(0, 7)}-01`;
+  const monthEnd = new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)), 0)).toISOString().slice(0, 10);
+
+  // Un gasto fijo dado de baja este mes sigue contando este mes (también en el gráfico).
+  const recurring = (await finance.createRecurring(owner, {
+    supplierId: null,
+    name: "Gestoría de prueba",
+    category: "gestoria",
+    amount: "40",
+    taxRate: "0",
+    chargeDay: 1,
+    startsOn: monthStart,
+    endsOn: null,
+    notes: null,
+  } as unknown as Parameters<FinanceService["createRecurring"]>[1])) as { id: string };
+  await finance.deactivateRecurring(owner, recurring.id);
+
+  // Una compra apuntada pero sin confirmar no cuenta, y se avisa.
+  const supplier = await withTenantTransaction(api.pool, owner, async (client) =>
+    (await client.query<{ id: string }>(`select id from contacts where kind='supplier' limit 1`)).rows[0]!.id,
+  );
+  await finance.createPurchase(owner, {
+    supplierId: supplier,
+    supplierInvoiceNumber: "ST-BORRADOR",
+    issueDate: today,
+    category: "mercancia",
+    status: "draft",
+    lines: [{ description: "Borrador", quantity: "1", unit: "kg", unitCost: "50", taxRate: "0" }],
+  } as unknown as Parameters<FinanceService["createPurchase"]>[1]);
+
+  const summary = (await finance.summary(owner, { from: monthStart, to: monthEnd })) as Record<string, any>;
+  const monthly = (await finance.monthlySummary(owner, 1)) as Array<Record<string, string>>;
+  const current = monthly.at(-1)!;
+  assert.equal(Number(current.recurring), Number(summary.recurring), "mismo gasto fijo en Inicio y en el gráfico");
+  assert.ok(Number(summary.recurring) >= 40);
+  assert.equal(Number(current.balanceWithDeliveryNotes), Number(summary.balanceWithDeliveryNotes), "mismo resultado en Inicio y en el gráfico");
+  assert.equal(Number(current.deliveryNotes), Number(summary.deliveryNotes));
+  assert.equal(summary.notCounted.purchaseDrafts.count, 1);
+  assert.equal(Number(summary.notCounted.purchaseDrafts.total), 50);
+});

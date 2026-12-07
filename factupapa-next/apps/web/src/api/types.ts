@@ -280,6 +280,8 @@ export interface FinanceSummary {
   receivables: string;
   overdueReceivables: string;
   payables: string;
+  /** Borradores del periodo: NO entran en el resultado hasta confirmarse o emitirse. */
+  notCounted?: Record<"purchaseDrafts" | "invoiceDrafts" | "noteDrafts", { count: number; total: string }>;
 }
 export interface MonthlyFinanceSummary {
   month: string;
@@ -287,6 +289,9 @@ export interface MonthlyFinanceSummary {
   purchases: string;
   recurring: string;
   balance: string;
+  /** Mismas reglas que el resumen de Inicio: albaranes sin IVA y gastos fijos del mes. */
+  deliveryNotes?: string;
+  balanceWithDeliveryNotes?: string;
 }
 
 export interface Page<T> {

@@ -1722,6 +1722,9 @@ export class FinanceService {
             `with period_sales as(select coalesce(sum(total),0)total from invoices where status='issued' and issue_date between $1 and $2),
              period_purchases as(select coalesce(sum(total),0)total from purchase_invoices where status='confirmed' and deleted_at is null and issue_date between $1 and $2),
              period_notes as(select coalesce(sum(subtotal),0)total from delivery_notes where status='issued' and issue_date between $1 and $2),
+             excl_p as(select count(*)::int n,coalesce(sum(total),0) total from purchase_invoices where status='draft' and deleted_at is null and issue_date between $1 and $2),
+             excl_i as(select count(*)::int n,coalesce(sum(total),0) total from invoices where status='draft' and issue_date between $1 and $2),
+             excl_n as(select count(*)::int n,coalesce(sum(subtotal),0) total from delivery_notes where status='draft' and issue_date between $1 and $2),
              months as(select generate_series(date_trunc('month',$1::date::timestamp),date_trunc('month',$2::date::timestamp),interval'1 month')::date as month_start),
              period_recurring as(select coalesce(sum(r.amount),0)total from recurring_expenses r join months m on r.starts_on<=m.month_start+interval'1 month - 1 day' and(r.ends_on is null or r.ends_on>=m.month_start)),
              receivables as(select coalesce(sum(case when abs(i.total-coalesce(p.paid,0))<=0.01 then 0 else greatest(i.total-coalesce(p.paid,0),0) end),0) total,
@@ -1740,8 +1743,11 @@ export class FinanceService {
                (period_sales.total+period_notes.total-period_purchases.total-period_recurring.total)::text "balanceWithDeliveryNotes",
                stock_totals.kg::text "stockKg",stock_totals.potential::text "potentialRevenue",
                stock_totals.critical "criticalStockProducts",
-               receivables.total::text receivables,receivables.overdue::text "overdueReceivables",payables.total::text payables
-             from period_sales,period_purchases,period_recurring,period_notes,stock_totals,receivables,payables`,
+               receivables.total::text receivables,receivables.overdue::text "overdueReceivables",payables.total::text payables,
+               json_build_object('purchaseDrafts',json_build_object('count',excl_p.n,'total',excl_p.total::text),
+                 'invoiceDrafts',json_build_object('count',excl_i.n,'total',excl_i.total::text),
+                 'noteDrafts',json_build_object('count',excl_n.n,'total',excl_n.total::text)) "notCounted"
+             from period_sales,period_purchases,period_recurring,period_notes,stock_totals,receivables,payables,excl_p,excl_i,excl_n`,
             [r.from, r.to, options.notBefore ?? null],
           )
         ).rows[0],
@@ -1762,11 +1768,14 @@ export class FinanceService {
             coalesce(s.total, 0)::text as sales,
             coalesce(p.total, 0)::text as purchases,
             coalesce(r.total, 0)::text as recurring,
-            (coalesce(s.total, 0) - coalesce(p.total, 0) - coalesce(r.total, 0))::text as balance
+            (coalesce(s.total, 0) - coalesce(p.total, 0) - coalesce(r.total, 0))::text as balance,
+            coalesce(n.total, 0)::text as "deliveryNotes",
+            (coalesce(s.total, 0) + coalesce(n.total, 0) - coalesce(p.total, 0) - coalesce(r.total, 0))::text as "balanceWithDeliveryNotes"
           from month_rows m
+          left join lateral (select sum(subtotal) as total from delivery_notes where status = 'issued' and issue_date >= m.month_start and issue_date < m.month_start + interval '1 month') n on true
           left join lateral (select sum(total) as total from invoices where status = 'issued' and issue_date >= m.month_start and issue_date < m.month_start + interval '1 month') s on true
           left join lateral (select sum(total) as total from purchase_invoices where status = 'confirmed' and deleted_at is null and issue_date >= m.month_start and issue_date < m.month_start + interval '1 month') p on true
-          left join lateral (select sum(amount) as total from recurring_expenses where is_active and starts_on < m.month_start + interval '1 month' and (ends_on is null or ends_on >= m.month_start)) r on true
+          left join lateral (select sum(amount) as total from recurring_expenses where starts_on < m.month_start + interval '1 month' and (ends_on is null or ends_on >= m.month_start)) r on true
           order by m.month_start`,
           [months],
         )
