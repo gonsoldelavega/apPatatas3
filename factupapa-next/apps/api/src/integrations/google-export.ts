@@ -1,4 +1,5 @@
 import type { Pool } from "pg";
+import { effectiveTaxRate, planRowWrite } from "./sheet-rows.js";
 import { GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { withTenantTransaction, type TenantContext } from "../database/client.js";
 import { InvoiceRepository } from "../invoices/repository.js";
@@ -14,6 +15,8 @@ export interface GoogleExportConfig {
   folderId?: string;
   salesFolderId?: string;
   purchasesFolderId?: string;
+  /** Pestaña donde la app apunta las compras hechas a mano (nunca REGISTRO). */
+  manualPurchasesSheet?: string;
   storage?: { endpoint: string; bucket: string; accessKey: string; secretKey: string };
 }
 
@@ -97,15 +100,16 @@ function retryAtSql() {
   return "now()+least(interval '1 hour', interval '1 minute' * power(2,least(greatest(attempt_count-1,0),10)))";
 }
 
-async function writeSheetRow(token: string, base: string, sheet: string, rowNumber: number | null, values: unknown[]) {
-  const range = rowNumber ? `${sheet}!A${rowNumber}:V${rowNumber}` : `${sheet}!A:V`;
-  const url = rowNumber
-    ? `${base}/values/${encodeURIComponent(range)}?valueInputOption=RAW`
-    : `${base}/values/${encodeURIComponent(range)}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`;
-  await googleFetch<Json>(token, url, {
-    method: rowNumber ? "PUT" : "POST",
+const SHEET_LAST_COLUMN = "V";
+
+/** Escribe una fila en un sitio exacto (PUT). No se usa append: desplazaba las filas y pisó la cabecera. */
+async function writeSheetRow(token: string, base: string, sheet: string, rowNumber: number, values: unknown[]) {
+  if (!Number.isInteger(rowNumber) || rowNumber < 2) throw new Error("sheet_row_invalid");
+  const range = `${sheet}!A${rowNumber}:${SHEET_LAST_COLUMN}${rowNumber}`;
+  await googleFetch<Json>(token, `${base}/values/${encodeURIComponent(range)}?valueInputOption=RAW`, {
+    method: "PUT",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify(rowNumber ? { range, majorDimension: "ROWS", values: [values] } : { majorDimension: "ROWS", values: [values] }),
+    body: JSON.stringify({ range, majorDimension: "ROWS", values: [values] }),
   });
 }
 
@@ -162,7 +166,7 @@ export class GoogleInvoiceExporter {
   private async exportPurchaseOne(companyId: string, purchaseId: string): Promise<boolean> {
     const identity = { companyId, userId: companyId };
     const data = await withTenantTransaction(this.pool, identity, async (client) => {
-      const purchase = (await client.query<any>(`select p.id,p.issue_date::text "issueDate",p.supplier_legal_name "supplierName",p.supplier_tax_id "supplierTaxId",p.supplier_invoice_number "invoiceNumber",p.category,p.subtotal,p.tax_total "taxTotal",p.total,p.status,p.document_id "documentId",d.storage_key "storageKey",d.mime_type "mimeType",d.original_filename "filename" from purchase_invoices p left join documents d on d.id=p.document_id where p.id=$1 and p.company_id=$2`, [purchaseId, companyId])).rows[0];
+      const purchase = (await client.query<any>(`select p.id,p.issue_date::text "issueDate",p.supplier_legal_name "supplierName",p.supplier_tax_id "supplierTaxId",p.supplier_invoice_number "invoiceNumber",p.category,p.subtotal,p.tax_total "taxTotal",p.total,p.status,p.source_registry_key "registryKey",p.document_id "documentId",d.storage_key "storageKey",d.mime_type "mimeType",d.original_filename "filename" from purchase_invoices p left join documents d on d.id=p.document_id where p.id=$1 and p.company_id=$2`, [purchaseId, companyId])).rows[0];
       if (!purchase || purchase.status !== "confirmed") throw new HttpError("conflict", 409);
       const lines = (await client.query<any[]>(`select id,product_id "productId",description,quantity::text,unit,unit_cost::text "unitCost",tax_rate::text "taxRate",line_subtotal::text "lineSubtotal",line_tax::text "lineTax",line_total::text "lineTotal",'' "deliveryDate" from purchase_invoice_lines where purchase_invoice_id=$1 order by position,id`, [purchaseId])).rows;
       return { purchase, lines };
@@ -198,30 +202,31 @@ export class GoogleInvoiceExporter {
       }
       if (driveId) await moveDriveFile(google.token, driveId, purchaseFolder);
     }
-    await this.upsertPurchaseSheets(google.token, data.purchase, data.lines, driveId);
+    // Un solo escritor por dato: las compras del Registro maestro las escribe el organizador de Drive.
+    // La app solo apunta aquí las compras hechas a mano, en su propia pestaña (COMPRAS_APP), nunca en REGISTRO.
+    if (!data.purchase.registryKey) await this.upsertManualPurchaseSheet(google.token, data.purchase, data.lines, driveId);
     if (driveId) await this.pool.query(`update purchase_invoice_export_events set drive_file_id=$1 where company_id=$2 and purchase_invoice_id=$3`, [driveId, companyId, purchaseId]);
     return Boolean(driveId);
   }
 
-  private async upsertPurchaseSheets(token: string, purchase: any, lines: any[], driveId: string | null) {
+  private async upsertManualPurchaseSheet(token: string, purchase: any, lines: any[], driveId: string | null) {
+    const sheet = this.config.manualPurchasesSheet ?? "COMPRAS_APP";
     const base = `https://sheets.googleapis.com/v4/spreadsheets/${this.config.spreadsheetId}`;
     const meta = await googleFetch<{ sheets?: Array<{ properties?: { title?: string } }> }>(token, `${base}?fields=sheets.properties.title`);
-    const titles = new Set((meta.sheets ?? []).map((s) => s.properties?.title));
-    const missing = [this.config.registrySheet, this.config.linesSheet].filter((t) => !titles.has(t));
-    if (missing.length) await googleFetch<Json>(token, `${base}:batchUpdate`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ requests: missing.map((title) => ({ addSheet: { properties: { title } } })) }) });
-    const read = await googleFetch<{ values?: unknown[][] }>(token, `${base}/values/${encodeURIComponent(this.config.registrySheet)}!A:Z?valueRenderOption=UNFORMATTED_VALUE`);
-    const values = read.values ?? [];
-    const rowIndex = values.findIndex((row) => row[21] === purchase.id || row[4] === purchase.invoiceNumber);
-    const row = [purchase.issueDate, new Date().toISOString().slice(0,10), "Compra", "Factura", purchase.invoiceNumber ?? "", purchase.supplierName ?? "", purchase.supplierTaxId ?? "", lines.map((l) => l.description).join("; "), purchase.category ?? "", asNumber(purchase.subtotal), asPercent(lines[0]?.taxRate), asNumber(purchase.taxTotal), asNumber(purchase.total), "Pendiente de pago", "", "", "", "", "", driveId ?? "", "Generado automáticamente desde FactuPapa Next", purchase.id];
-    await writeSheetRow(token, base, this.config.registrySheet, rowIndex >= 0 ? rowIndex + 1 : null, row);
-    const lineRead = await googleFetch<{ values?: string[][] }>(token, `${base}/values/${encodeURIComponent(this.config.linesSheet)}!A:P`);
-    const existing = lineRead.values ?? [];
-    for (const line of lines) {
-      const lineRow = [purchase.id, line.id, purchase.invoiceNumber ?? "", purchase.issueDate, purchase.supplierName ?? "", purchase.supplierTaxId ?? "", line.productId ?? "", line.description, asNumber(line.quantity), line.unit, asNumber(line.unitCost), asPercent(line.taxRate), asNumber(line.lineSubtotal), asNumber(line.lineTax), asNumber(line.lineTotal), line.deliveryDate ?? ""];
-      const idx = existing.findIndex((r) => r[0] === purchase.id && r[1] === line.id);
-      const range = idx >= 0 ? `${this.config.linesSheet}!A${idx + 1}:P${idx + 1}` : `${this.config.linesSheet}!A:P`;
-      await googleFetch<Json>(token, `${base}/values/${encodeURIComponent(range)}${idx >= 0 ? "?valueInputOption=RAW" : ":append?valueInputOption=RAW&insertDataOption=INSERT_ROWS"}`, { method: idx >= 0 ? "PUT" : "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(idx >= 0 ? { range, majorDimension: "ROWS", values: [lineRow] } : { majorDimension: "ROWS", values: [lineRow] }) });
+    if (!(meta.sheets ?? []).some((s) => s.properties?.title === sheet)) {
+      await googleFetch<Json>(token, `${base}:batchUpdate`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ requests: [{ addSheet: { properties: { title: sheet } } }] }) });
     }
+    const read = await googleFetch<{ values?: unknown[][] }>(token, `${base}/values/${encodeURIComponent(sheet)}!A:${SHEET_LAST_COLUMN}?valueRenderOption=UNFORMATTED_VALUE`);
+    const values = read.values ?? [];
+    if (values.length === 0) {
+      const headerRange = `${sheet}!A1:H1`;
+      await googleFetch<Json>(token, `${base}/values/${encodeURIComponent(headerRange)}?valueInputOption=RAW`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ range: headerRange, majorDimension: "ROWS", values: [["Fecha", "Número", "Proveedor", "NIF", "Concepto", "Base", "IVA %", "Cuota IVA", "Total", "Estado", "Enlace Drive", "Registrado el", "Id app"]] }) });
+      values.push([]);
+    }
+    const row = [purchase.issueDate, purchase.invoiceNumber ?? "", purchase.supplierName ?? "", purchase.supplierTaxId ?? "", lines.map((l) => l.description).join("; "), asNumber(purchase.subtotal), effectiveTaxRate(purchase.subtotal, purchase.taxTotal), asNumber(purchase.taxTotal), asNumber(purchase.total), "Apuntada a mano en la app", driveId ?? "", new Date().toISOString().slice(0, 10), purchase.id];
+    const rowNumber = planRowWrite(values, { idColumn: 12, id: purchase.id });
+    const range = `${sheet}!A${rowNumber}:M${rowNumber}`;
+    await googleFetch<Json>(token, `${base}/values/${encodeURIComponent(range)}?valueInputOption=RAW`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ range, majorDimension: "ROWS", values: [row] }) });
   }
 
   private async exportOne(companyId: string, invoiceId: string): Promise<string | null> {
@@ -263,9 +268,9 @@ export class GoogleInvoiceExporter {
     }
     const read = await googleFetch<{ values?: string[][] }>(token, `${base}/values/${encodeURIComponent(this.config.registrySheet)}!A:Z`);
     const values = read.values ?? [];
-    const rowIndex = values.findIndex((row) => row[21] === invoice.id || row[4] === label);
-    const row = [invoice.issueDate, new Date().toISOString().slice(0, 10), "Venta", "Factura", label, invoice.contactLegalName, invoice.contactTaxId ?? "", invoice.lines.map((l) => l.description).join("; "), "", asNumber(invoice.subtotal), asPercent(invoice.lines[0]?.taxRate), asNumber(invoice.taxTotal), asNumber(invoice.total), invoice.paymentStatus, "", "", "", "", "", driveId, "Generado automáticamente desde FactuPapa Next", invoice.id];
-    await writeSheetRow(token, base, this.config.registrySheet, rowIndex >= 0 ? rowIndex + 1 : null, row);
+    const rowNumber = planRowWrite(values, { idColumn: 21, id: invoice.id, numberColumn: 4, number: label });
+    const row = [invoice.issueDate, new Date().toISOString().slice(0, 10), "Venta", "Factura", label, invoice.contactLegalName, invoice.contactTaxId ?? "", invoice.lines.map((l) => l.description).join("; "), "", asNumber(invoice.subtotal), effectiveTaxRate(invoice.subtotal, invoice.taxTotal), asNumber(invoice.taxTotal), asNumber(invoice.total), invoice.paymentStatus, "", "", "", "", "", driveId, "Generado automáticamente desde FactuPapa Next", invoice.id];
+    await writeSheetRow(token, base, this.config.registrySheet, rowNumber, row);
     const lineRead = await googleFetch<{ values?: string[][] }>(token, `${base}/values/${encodeURIComponent(this.config.linesSheet)}!A:P`);
     const lineValues = lineRead.values ?? [];
     const lines = invoice.lines.map((line) => [invoice.id, line.id, label, invoice.issueDate, invoice.contactLegalName, invoice.contactTaxId ?? "", line.productId ?? "", line.description, line.quantity, line.unit, line.unitPrice, line.taxRate, line.lineSubtotal, line.lineTax, line.lineTotal, line.deliveryDate ?? ""]);
