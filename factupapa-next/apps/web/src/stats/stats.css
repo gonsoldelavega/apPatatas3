@@ -53,3 +53,12 @@
   .stats-days li { grid-template-rows: 1.2rem 220px auto auto; }
   .stats-days__bars { height: 220px; }
 }
+
+.customer-insights h2 { display: flex; align-items: center; gap: 8px; }
+.customer-insights h2 svg { width: 20px; height: 20px; color: var(--gold-deep, #a97919); }
+.stats-alert { display: flex; gap: 8px; align-items: flex-start; margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--warning-soft, #fff4d6); color: var(--ink); font-size: 0.9rem; }
+.stats-alert svg { width: 18px; height: 18px; flex: none; margin-top: 1px; color: var(--warning, #b7791f); }
+.stats-subtitle { margin: 4px 0 0; font-size: 0.95rem; }
+.stats-days--weeks { grid-template-columns: repeat(9, minmax(0, 1fr)); }
+.stats-days--weeks li { grid-template-rows: 1.2rem 120px auto; }
+.stats-days--weeks .stats-days__bars { height: 120px; }

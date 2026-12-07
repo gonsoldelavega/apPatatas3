@@ -110,6 +110,11 @@ export function createFinanceRoutes(
       );
       return true;
     }
+    const customerInsights = url.pathname.match(/^\/finance\/customers\/([^/]+)\/insights$/);
+    if (customerInsights && request.method === "GET") {
+      json(response, 200, await finance.customerInsights(id, requireUuid(customerInsights[1])));
+      return true;
+    }
     if (url.pathname === "/stats/live" && request.method === "GET") {
       json(response, 200, await finance.liveStats(id));
       return true;

@@ -114,6 +114,7 @@ test("el socio NO puede tocar precios, clientes, proveedores, compras, gastos ni
     ["PATCH", `/contacts/${id}`],
     ["DELETE", `/contacts/${id}`],
     ["GET", `/contacts/${id}/account`],
+    ["GET", `/finance/customers/${id}/insights`],
     ["PUT", `/contacts/${id}/products/${id}/price`],
     ["DELETE", `/contacts/${id}/products/${id}/price`],
     ["PATCH", `/products/${id}`],

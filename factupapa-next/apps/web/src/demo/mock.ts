@@ -144,6 +144,7 @@ function route(path: string, method: string, params: URLSearchParams, body: stri
   if (path.startsWith("/purchase-documents/")) return new Response(invoiceSvg, { status: 200, headers: { "Content-Type": "image/svg+xml" } });
   if (path === "/recurring-expenses") return json(recurring);
   if (path === "/stats/live") return json(demoStats());
+  if (path.match(/^\/finance\/customers\/[^/]+\/insights$/)) return json(demoCustomerInsights());
   if (path === "/stock/potato")
     return json({
       potatoKg: "1260", fridgeKg: "105", fridgeLocalKg: "75", fridgeGarageKg: "30",
@@ -197,5 +198,18 @@ function demoStats() {
     days: [week(-7, lastSales, [3, 2, 4, 3, 4, 2, 0]), week(0, thisSales, [4, 2, 3, 0, 0, 0, 0])],
     products: [product("p1", "Agria panadera", 2.5, 0.6, 0.6), product("p2", "Bastón 12 mm", 2.5, 0.3, 0.7), product("p3", "Ajo pelado 1 kg", null, 0.1, 4.5)],
     generatedAt: new Date().toISOString(),
+  };
+}
+
+/** Ficha de análisis de un cliente de ejemplo (solo para el modo demostración). */
+function demoCustomerInsights() {
+  const weeks = [88, 102, 95, 110, 98, 120, 105, 112].map((kg, k) => ({ weekStart: `2026-10-${String(12 + k * 7).padStart(2, "0")}`, orders: 3, kg }));
+  return {
+    contactId: "demo", name: "Bar Demo", today: "2026-12-09",
+    thisMonth: { base: 640, kg: 410, margin: 250, marginBase: 640 },
+    previousMonth: { base: 1380, kg: 880, margin: 540, marginBase: 1380 },
+    previousMonthSamePoint: { base: 520, kg: 330, margin: 200, marginBase: 520 },
+    forecast: { weeks, avgOrdersPerWeek: 3, avgKgPerWeek: 109, minKg: 98, maxKg: 120, estimatedKgNextWeek: 109, confidence: "alta", lastOrderDate: "2026-12-08", daysSinceLastOrder: 1, usualGapDays: 2, lateToOrder: false, thisWeekKg: 60, thisWeekOrders: 2 },
+    products: [{ key: "p1", name: "Agria panadera", kg: 700, base: 1100 }, { key: "p2", name: "Bastón 12 mm", kg: 150, base: 270 }],
   };
 }

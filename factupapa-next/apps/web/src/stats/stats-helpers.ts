@@ -36,6 +36,40 @@ export interface LiveStats {
   generatedAt: string;
 }
 
+export interface InsightPeriod {
+  base: number;
+  kg: number;
+  margin: number;
+  marginBase: number;
+}
+
+export interface CustomerForecast {
+  weeks: Array<{ weekStart: string; orders: number; kg: number }>;
+  avgOrdersPerWeek: number;
+  avgKgPerWeek: number;
+  minKg: number;
+  maxKg: number;
+  estimatedKgNextWeek: number;
+  confidence: "alta" | "media" | "baja";
+  lastOrderDate: string | null;
+  daysSinceLastOrder: number | null;
+  usualGapDays: number | null;
+  lateToOrder: boolean;
+  thisWeekKg: number;
+  thisWeekOrders: number;
+}
+
+export interface CustomerInsights {
+  contactId: string;
+  name: string;
+  today: string;
+  thisMonth: InsightPeriod;
+  previousMonth: InsightPeriod;
+  previousMonthSamePoint: InsightPeriod;
+  forecast: CustomerForecast;
+  products: Array<{ key: string; name: string; kg: number; base: number }>;
+}
+
 export type Metric = "orders" | "kg" | "sales" | "margin";
 
 export function metricValue(day: DayTotals, metric: Metric): number {

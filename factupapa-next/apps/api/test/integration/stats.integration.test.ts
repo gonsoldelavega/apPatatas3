@@ -178,3 +178,20 @@ test("el balance de Inicio y el gráfico mensual usan las mismas reglas y los bo
   assert.equal(summary.notCounted.purchaseDrafts.count, 1);
   assert.equal(Number(summary.notCounted.purchaseDrafts.total), 50);
 });
+
+test("análisis de un cliente: ventas, margen y pedidos solo de ese cliente, y cliente inexistente da 404", async () => {
+  const customerId = await withTenantTransaction(api.pool, owner, async (client) =>
+    (await client.query<{ id: string }>(`select id from contacts where tax_id='TEST-ST-C'`)).rows[0]!.id,
+  );
+  const insights = await finance.customerInsights(owner, customerId);
+  assert.equal(insights.name, "Bar Estadistica");
+  // Los dos albaranes de prueba caen este mes o el anterior según el día en que se ejecute el test: la suma no cambia.
+  assert.equal(Math.round((insights.thisMonth.base + insights.previousMonth.base) * 100) / 100, 230);
+  assert.equal(Math.round((insights.thisMonth.margin + insights.previousMonth.margin) * 100) / 100, 140, "90 + 50");
+  assert.equal(insights.forecast.thisWeekOrders, 1, "el pedido cancelado no cuenta");
+  assert.equal(insights.forecast.thisWeekKg, 80, "20 bolsas de 2,5 kg + 30 kg");
+  assert.equal(insights.forecast.confidence, "baja");
+  assert.equal(insights.products[0]!.name, "Agria panadera");
+
+  await assert.rejects(finance.customerInsights(owner, "00000000-0000-4000-8000-00000000dead"), (error: { code?: string; message?: string }) => /not_found/.test(String(error.code ?? error.message)));
+});

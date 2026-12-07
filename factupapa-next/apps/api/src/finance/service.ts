@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { buildLiveStats, liveWindow, type OrderDayRow, type SaleDayRow } from "./live-stats.js";
+import { buildCustomerInsights, ordersWindowFrom, salesWindow, type CustomerOrderRow } from "./customer-insights.js";
 import {
   DeleteObjectCommand,
   GetObjectCommand,
@@ -1604,6 +1605,59 @@ export class FinanceService {
         )
       ).rows as OrderDayRow[];
       return { ...buildLiveStats(today, sales, orders), generatedAt: new Date().toISOString() };
+    });
+  }
+  /**
+   * Ficha de análisis de un cliente (sin IA): ventas y margen del mes frente al anterior, productos y estimación de
+   * pedidos con su historial. Mismas reglas de venta y de coste que las estadísticas en directo.
+   */
+  async customerInsights(i: SessionIdentity, contactId: string) {
+    const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Madrid" });
+    const { from, to } = salesWindow(today);
+    const ordersFrom = ordersWindowFrom(today);
+    return withTenantTransaction(this.pool, i, async (c) => {
+      const contact = await c.query<{ name: string }>(`select coalesce(nullif(trade_name,''),legal_name) name from contacts where id=$1`, [contactId]);
+      if (!contact.rows[0]) throw new HttpError("not_found", 404);
+      const sales = (
+        await c.query(
+          `with ${stockCtes},
+           lines as(
+             select il.product_id,il.description,il.quantity,il.unit,il.line_subtotal,inv.issue_date
+               from invoice_lines il join invoices inv on inv.id=il.invoice_id and inv.status='issued' and inv.source_type='manual' and inv.contact_id=$3
+             union all
+             select dl.product_id,dl.description,dl.quantity,dl.unit,dl.line_subtotal,d.issue_date
+               from delivery_note_lines dl join delivery_notes d on d.id=dl.delivery_note_id and d.status in('issued','invoiced') and d.contact_id=$3
+           ),sale_lines as(
+             select to_char(x.issue_date,'YYYY-MM-DD') sale_day,x.product_id,coalesce(p.name,x.description) name,p.unit product_unit,p.units_per_package,
+               case when p.id is null then null
+                    when x.unit=p.unit then x.quantity
+                    when x.unit='g' and p.unit='kg' then x.quantity/1000
+                    when x.unit='kg' and p.unit='g' then x.quantity*1000
+                    else null end qty,
+               x.line_subtotal base
+             from lines x left join products p on p.id=x.product_id
+             where x.issue_date between $1::date and $2::date
+           )
+           select s.sale_day "date",coalesce(s.product_id::text,'x:'||s.name) key,s.product_id "productId",s.name,s.product_unit unit,
+             max(s.units_per_package)::float "unitsPerPackage",sum(s.qty)::float qty,sum(s.base)::float base,max(sr.current_cost)::float cost
+           from sale_lines s left join stock_rows sr on sr.id=s.product_id
+           group by 1,2,3,4,5`,
+          [from, to, contactId],
+        )
+      ).rows as SaleDayRow[];
+      const orders = (
+        await c.query(
+          `select to_char((o.created_at at time zone 'Europe/Madrid')::date,'YYYY-MM-DD') "date",
+             coalesce(sum(case when l.unit='kg' then l.quantity_ordered when l.unit='bolsa' then l.quantity_ordered*coalesce(p.units_per_package,0) else 0 end),0)::float kg
+           from customer_orders o
+           left join customer_order_lines l on l.company_id=o.company_id and l.order_id=o.id
+           left join products p on p.id=l.product_id and p.unit='kg'
+           where o.contact_id=$1 and o.status<>'cancelled' and (o.created_at at time zone 'Europe/Madrid')::date between $2::date and $3::date
+           group by o.id,1`,
+          [contactId, ordersFrom, today],
+        )
+      ).rows as CustomerOrderRow[];
+      return { contactId, name: contact.rows[0].name, ...buildCustomerInsights(today, sales, orders), generatedAt: new Date().toISOString() };
     });
   }
   async stockMovements(i: SessionIdentity, productId?: string) {

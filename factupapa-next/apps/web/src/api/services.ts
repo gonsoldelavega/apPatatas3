@@ -1,5 +1,5 @@
 import { apiClient } from "./client";
-import type { LiveStats } from "../stats/stats-helpers";
+import type { CustomerInsights, LiveStats } from "../stats/stats-helpers";
 import { bagDetailEnabled } from "../utils/pdf-preferences";
 import type {
   Contact,
@@ -653,6 +653,7 @@ export const FRIDGE_LOCATIONS: ReadonlyArray<{ value: FridgeLocation; label: str
 /** Estadísticas en directo: esta semana frente a la anterior, día a día. */
 export const statsApi = {
   live: () => apiClient.request<LiveStats>("/stats/live"),
+  customer: (contactId: string) => apiClient.request<CustomerInsights>(`/finance/customers/${contactId}/insights`),
 };
 
 export interface PotatoOverview {
