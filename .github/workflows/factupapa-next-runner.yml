@@ -119,6 +119,22 @@ jobs:
         shell: bash
         run: bash factupapa-next/scripts/diagnose-balance.sh "${GITHUB_WORKSPACE}"
 
+      - name: Cleanup duplicate purchases (report)
+        if: >-
+          github.event_name == 'push' &&
+          contains(github.event.head_commit.message, '[cleanup-registry-dups-dry]')
+        shell: bash
+        run: bash factupapa-next/scripts/cleanup-registry-dups.sh "${GITHUB_WORKSPACE}"
+
+      - name: Cleanup duplicate purchases (apply)
+        if: >-
+          github.event_name == 'push' &&
+          contains(github.event.head_commit.message, '[cleanup-registry-dups-apply]')
+        shell: bash
+        env:
+          CLEANUP_APPLY: "1"
+        run: bash factupapa-next/scripts/cleanup-registry-dups.sh "${GITHUB_WORKSPACE}"
+
       - name: Set up Node.js
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
