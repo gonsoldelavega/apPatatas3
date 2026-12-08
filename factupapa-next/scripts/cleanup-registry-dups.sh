@@ -4,8 +4,9 @@
 # deleted_at se puede volver a poner a null) y deja un evento de auditoria por cada una.
 # Regla: en una empresa, las compras vivas con mismo proveedor (NIF), fecha y total (+-0,005) son la misma factura.
 # Se conserva UNA: primero la que lleva lineas/kilos (stock), luego la de numero fiable, luego la del registro, luego la mas antigua.
-# Un numero NO es fiable si esta vacio, es una fecha (25-07-26) o empieza por SIN-NUM. No se toca un grupo si
-# alguna sobrante tiene pagos (se lista aparte). Se lanza con [cleanup-registry-dups-dry] o [cleanup-registry-dups-apply].
+# Un numero NO es fiable si esta vacio, es una fecha (25-07-26) o empieza por SIN-NUM. Una sobrante con pagos solo se
+# elimina si la conservada ya esta pagada por completo (los pagos de la sobrante son entonces la misma factura pagada dos
+# veces y se quedan sin factura viva); si no, se omite y se lista aparte. Se lanza con [cleanup-registry-dups-dry] o [cleanup-registry-dups-apply].
 set -Eu
 
 repository="${1:-${GITHUB_WORKSPACE:-}}"
@@ -48,6 +49,7 @@ ranked as (
 )
 select r.*,(select k.id from ranked k where k.company_id=r.company_id and k.sk=r.sk and k.issue_date=r.issue_date and round(k.total,2)=round(r.total,2) and k.rk=1) keeper
 from ranked r where r.rk>1;
+update dup_plan d set has_pay=(d.has_pay and coalesce((select sum(y.amount) from payments y where y.purchase_invoice_id=d.keeper),0)+0.01 < (select k.total from purchase_invoices k where k.id=d.keeper));
 "
 
 if [ "${apply}" = "1" ]; then
@@ -57,7 +59,7 @@ else
 fi
 run_sql <<SQL
 ${PLAN_SQL}
-select 'se conserva '||left(keeper::text,6)||' | se elimina '||left(id::text,6)||' | '||to_char(issue_date,'YYYY-MM-DD')||' | '||total||' | '||coalesce(supplier_legal_name,'?')||' | num='||coalesce(nullif(num,''),'-')||' | '||status||' | '||case when source_registry_key is null then 'a mano' else 'registro' end||case when has_lines then ' | con lineas' else '' end||case when has_pay then ' | TIENE PAGOS (se omite)' else '' end
+select 'se conserva '||left(keeper::text,6)||' | se elimina '||left(id::text,6)||' | '||to_char(issue_date,'YYYY-MM-DD')||' | '||total||' | '||coalesce(supplier_legal_name,'?')||' | num='||coalesce(nullif(num,''),'-')||' | '||status||' | '||case when source_registry_key is null then 'a mano' else 'registro' end||case when has_lines then ' | con lineas' else '' end||case when has_pay then ' | TIENE PAGOS Y LA CONSERVADA NO ESTA PAGADA (se omite)' else '' end
   from dup_plan order by company_id,issue_date,keeper;
 select 'TOTAL a eliminar: '||count(*) filter(where not has_pay)||' compras por '||coalesce(sum(total) filter(where not has_pay),0)||' | omitidas por pagos: '||count(*) filter(where has_pay) from dup_plan;
 SQL
