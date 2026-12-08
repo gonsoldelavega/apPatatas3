@@ -390,7 +390,7 @@ function processOnePurchaseInvoice_(file, sheet, duplicateIndex, reviewFolder, d
   }
 
   const duplicateKey = makeDuplicateKey_(extracted.provider, extracted.invoiceNumber, extracted.total);
-  if (duplicateIndex[duplicateKey]) {
+  if (isDuplicateInvoice_(duplicateIndex, extracted.provider, extracted.invoiceNumber, extracted.dateText, extracted.total)) {
     moveFileToFolder_(file, duplicateFolder);
     return { fileName: file.getName(), status: 'duplicate', duplicateKey: duplicateKey };
   }
@@ -401,7 +401,7 @@ function processOnePurchaseInvoice_(file, sheet, duplicateIndex, reviewFolder, d
   moveFileToFolder_(file, destination);
 
   appendRegistryRow_(sheet, buildRegistryRow_(extracted, file, now, 'sí', 'OCR automatico'));
-  duplicateIndex[duplicateKey] = true;
+  rememberInvoice_(duplicateIndex, extracted.provider, extracted.invoiceNumber, extracted.dateText, extracted.total);
 
   return {
     fileName: newName,
@@ -491,7 +491,7 @@ function importBacklogT2_2026() {
 
   backlog.forEach(function(item) {
     const key = makeDuplicateKey_(item.provider, item.number, item.total);
-    if (duplicateIndex[key]) {
+    if (isDuplicateInvoice_(duplicateIndex, item.provider, item.number, item.date, item.total)) {
       results.push({ number: item.number, status: 'ya_existe' });
       return;
     }
@@ -526,7 +526,7 @@ function importBacklogT2_2026() {
     }
 
     appendRegistryRow_(sheet, buildRegistryRow_(data, file, now, 'sí', 'Recuperada manualmente (no estaba en el registro)'));
-    duplicateIndex[key] = true;
+    rememberInvoice_(duplicateIndex, item.provider, item.number, item.date, item.total);
     results.push({ number: item.number, status: 'anadida' });
   });
 
@@ -984,11 +984,12 @@ function buildDuplicateIndex_(sheet) {
   const index = {};
   for (let i = 1; i < values.length; i++) {
     const row = values[i];
-    const provider = row[5];
-    const invoiceNumber = row[4];
     const total = parseMoney_(row[12]);
-    const key = makeDuplicateKey_(provider, invoiceNumber, total);
+    const key = makeDuplicateKey_(row[5], row[4], total);
     if (key !== '||') index[key] = true;
+    // Segunda red: proveedor + fecha + total. Detecta la misma factura leida dos
+    // veces con numero distinto (p. ej. la fecha puesta como numero).
+    markDateKey_(index, row[5], row[4], row[0], total);
   }
   return index;
 }
@@ -999,6 +1000,53 @@ function makeDuplicateKey_(provider, invoiceNumber, total) {
     normalizeKey_(invoiceNumber),
     total === '' ? '' : Number(total).toFixed(2)
   ].join('|');
+}
+
+function isWeakInvoiceNumber_(number) {
+  const n = String(number || '').trim();
+  return !n || /^SIN-?NUM/i.test(n) || isDateLikeNumber_(n);
+}
+
+function normalizeDateKey_(value) {
+  if (Object.prototype.toString.call(value) === '[object Date]' && !isNaN(value)) {
+    return Utilities.formatDate(value, 'Europe/Madrid', 'yyyy-MM-dd');
+  }
+  const text = String(value || '').trim();
+  let m = text.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return m[1] + '-' + m[2] + '-' + m[3];
+  m = text.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})/);
+  if (m) return m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2);
+  return '';
+}
+
+function makeDateKey_(provider, date, total) {
+  const d = normalizeDateKey_(date);
+  const p = normalizeKey_(provider);
+  if (!d || !p || total === '' || total === null || isNaN(Number(total))) return '';
+  return p + '|' + d + '|' + Number(total).toFixed(2);
+}
+
+function markDateKey_(index, provider, invoiceNumber, date, total) {
+  const dateKey = makeDateKey_(provider, date, total);
+  if (!dateKey) return;
+  index['A|' + dateKey] = true;
+  if (isWeakInvoiceNumber_(invoiceNumber)) index['W|' + dateKey] = true;
+}
+
+/** true si la factura ya esta registrada, por numero o por proveedor+fecha+total. */
+function isDuplicateInvoice_(index, provider, invoiceNumber, date, total) {
+  if (index[makeDuplicateKey_(provider, invoiceNumber, total)]) return true;
+  const dateKey = makeDateKey_(provider, date, total);
+  if (!dateKey) return false;
+  // Sin numero fiable: basta que exista otra del mismo dia e importe.
+  // Con numero fiable: solo choca con filas antiguas sin numero fiable.
+  return !!index[(isWeakInvoiceNumber_(invoiceNumber) ? 'A|' : 'W|') + dateKey];
+}
+
+/** Anota la factura recien registrada en el indice. */
+function rememberInvoice_(index, provider, invoiceNumber, date, total) {
+  index[makeDuplicateKey_(provider, invoiceNumber, total)] = true;
+  markDateKey_(index, provider, invoiceNumber, date, total);
 }
 
 function getDestinationFolder_(year, quarter, month) {
@@ -1200,10 +1248,18 @@ function cleanName_(value) {
 }
 
 function sanitizeInvoiceNumber_(value) {
-  return String(value || '')
+  const clean = String(value || '')
     .replace(/[^\w\/.-]/g, '')
     .replace(/_{2,}/g, '_')
     .toUpperCase();
+  // Una fecha (25-07-26, 24/07/2026) NUNCA es un numero de factura: el OCR la lee
+  // a veces justo despues de la palabra FACTURA y creaba duplicados en REGISTRO.
+  return isDateLikeNumber_(clean) ? '' : clean;
+}
+
+function isDateLikeNumber_(value) {
+  return /^\d{1,2}[-\/.]\d{1,2}[-\/.]\d{2,4}$/.test(String(value || '').trim())
+    || /^\d{4}[-\/.]\d{1,2}[-\/.]\d{1,2}$/.test(String(value || '').trim());
 }
 
 function slugFilePart_(value) {

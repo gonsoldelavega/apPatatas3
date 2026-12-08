@@ -127,7 +127,13 @@ export const isGeneratedByNext = (row: string[]): boolean =>
  */
 export const isSuspiciousRegistryRow = (invoiceNumber: string | null, supplierName: string): boolean => {
   const junk = /^(EMITIDA|ORIGINAL|DUPLICADO|COPIA|FACTURA|CLIENTE)$/i;
-  return junk.test((invoiceNumber ?? "").trim()) || junk.test(supplierName.trim());
+  return junk.test((invoiceNumber ?? "").trim()) || junk.test(supplierName.trim()) || isDateLikeInvoiceNumber(invoiceNumber);
+};
+
+/** Una fecha (25-07-26, 24/07/2026) no es un número de factura: el lector la confundía y duplicaba la compra. */
+export const isDateLikeInvoiceNumber = (value: string | null | undefined): boolean => {
+  const v = (value ?? "").trim();
+  return /^\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}$/.test(v) || /^\d{4}[-/.]\d{1,2}[-/.]\d{1,2}$/.test(v);
 };
 
 export interface RegistrySyncResult {
@@ -349,6 +355,22 @@ export class FinanceService {
               [i.companyId, supplierName, taxId],
             )
           ).rows[0];
+        }
+        // Misma factura leída dos veces, una con la fecha como número: si ya hay una compra del mismo proveedor,
+        // día e importe (y una de las dos tiene fecha en vez de número), no se cuenta dos veces.
+        {
+          const sameDay = await client.query(
+            `select 1 from purchase_invoices
+             where company_id=$1 and supplier_tax_identity_key=$2 and issue_date=$3::date
+               and abs(total-$4::numeric)<=0.005 and status<>'cancelled' and deleted_at is null
+               and ($5::boolean or coalesce(supplier_invoice_number,'') ~ '^[0-9]{1,2}[-/.][0-9]{1,2}[-/.][0-9]{2,4}$')
+             limit 1`,
+            [i.companyId, canonicalSupplierTaxId(supplier.tax_id) ?? supplier.id, issueDate, total, isDateLikeInvoiceNumber(invoiceNumber)],
+          );
+          if (sameDay.rowCount) {
+            skipped += 1;
+            continue;
+          }
         }
         if (invoiceNumber) {
           const duplicate = await client.query(

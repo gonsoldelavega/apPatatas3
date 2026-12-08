@@ -377,7 +377,7 @@ function registerResolvedDocument_(link, r, registry, duplicateIndex) {
     year: String(date.getFullYear())
   };
   const duplicateKey = makeDuplicateKey_(data.provider, data.invoiceNumber, data.total);
-  if (duplicateIndex[duplicateKey]) return 'duplicate';
+  if (isDuplicateInvoice_(duplicateIndex, data.provider, data.invoiceNumber, data.dateText, data.total)) return 'duplicate';
   const fileId = fileIdFromUrl_(link);
   if (!fileId) throw new Error('enlace sin archivo de Drive');
   const file = DriveApp.getFileById(fileId);
@@ -385,7 +385,7 @@ function registerResolvedDocument_(link, r, registry, duplicateIndex) {
   file.setName(buildPurchaseFileName_(data).replace(/\.pdf$/i, '') + '.' + (/\.([A-Za-z0-9]+)$/.exec(file.getName()) || [0, 'pdf'])[1].toLowerCase());
   moveFileToFolder_(file, destination);
   appendRegistryRow_(registry, buildRegistryRow_(data, file, new Date(), 'sí', 'Resuelto con Claude' + (r.notas ? ' · ' + r.notas : '')));
-  duplicateIndex[duplicateKey] = true;
+  rememberInvoice_(duplicateIndex, data.provider, data.invoiceNumber, data.dateText, data.total);
   return 'registered';
 }
 

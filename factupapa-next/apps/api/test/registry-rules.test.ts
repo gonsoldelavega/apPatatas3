@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { SessionIdentity } from "../src/auth/repository.js";
 import { createRegistryAutoSync, type RegistrySyncTarget } from "../src/finance/registry-auto-sync.js";
-import { isGeneratedByNext, isSuspiciousRegistryRow, type RegistrySyncResult } from "../src/finance/service.js";
+import { isDateLikeInvoiceNumber, isGeneratedByNext, isSuspiciousRegistryRow, type RegistrySyncResult } from "../src/finance/service.js";
 
 const row = (reviewed: string) => {
   const cells = Array.from({ length: 22 }, () => "");
@@ -69,4 +69,12 @@ test("importación automática: dos pasadas no se solapan", async () => {
   release();
   await Promise.all([first, second]);
   assert.equal(maximum, 1);
+});
+
+test("una fecha no vale como número de factura", () => {
+  for (const d of ["25-07-26", "24/07/2026", "2026-07-24", "12-03-97"]) {
+    assert.equal(isDateLikeInvoiceNumber(d), true);
+    assert.equal(isSuspiciousRegistryRow(d, "GAYCA"), true);
+  }
+  for (const n of ["26006812", "FV006-00001774", "02/060891", "006/0002.619", null]) assert.equal(isDateLikeInvoiceNumber(n), false);
 });

@@ -18,7 +18,7 @@ const context = vm.createContext({
   Logger: { log() {} },
   Utilities: { formatDate: (d, tz, f) => (f === "yyyy-MM-dd" ? `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` : `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`) },
 });
-vm.runInContext(code + "\nthis.api = { extractPurchaseInvoiceData_, solveAmounts_, validNif_, isOwnNif_ };", context);
+vm.runInContext(code + "\nthis.api = { sanitizeInvoiceNumber_, isDuplicateInvoice_, rememberInvoice_, normalizeDateKey_, extractPurchaseInvoiceData_, solveAmounts_, validNif_, isOwnNif_ };", context);
 const api = context.api;
 const read = (text, name) => api.extractPurchaseInvoiceData_(text, name);
 
@@ -57,4 +57,27 @@ test("validacion de NIF/CIF: acepta los reales y rechaza lecturas del OCR", () =
 test("solveAmounts: base + IVA = total con el IVA impreso", () => {
   assert.deepEqual({ ...api.solveAmounts_("Base 52,25 IVA 10,97 Total 63,22", "") }, { base: 52.25, ivaPercent: 21, ivaAmount: 10.97, total: 63.22 });
   assert.equal(api.solveAmounts_("Total 105,00 y 2,50", ""), null);
+});
+
+test("una fecha nunca se acepta como numero de factura", () => {
+  for (const d of ["25-07-26", "24/07/2026", "2026-07-24", "12-03-97"]) assert.equal(api.sanitizeInvoiceNumber_(d), "");
+  assert.equal(api.sanitizeInvoiceNumber_("26006812"), "26006812");
+  assert.equal(api.sanitizeInvoiceNumber_("FV006-00001774"), "FV006-00001774");
+  assert.equal(api.sanitizeInvoiceNumber_("02/060891"), "02/060891");
+});
+
+test("duplicados: misma factura con numero real y con fecha-como-numero", () => {
+  const idx = {};
+  api.rememberInvoice_(idx, "FRUTAS Y PATATAS GAYCA, S.A.", "25-07-26", "25/07/2026", 29.12);
+  // llega la copia buena con numero real: choca con la fila vieja sin numero fiable
+  assert.ok(api.isDuplicateInvoice_(idx, "FRUTAS Y PATATAS GAYCA, S.A.", "FV006-00001774", "2026-07-25", 29.12));
+  const idx2 = {};
+  api.rememberInvoice_(idx2, "J. EXPÓSITO", "26006812", "2026-07-25", 29.12);
+  // sin numero fiable: basta mismo proveedor, dia e importe
+  assert.ok(api.isDuplicateInvoice_(idx2, "J. EXPÓSITO", "", "2026-07-25", 29.12));
+  // dos facturas distintas con numero real el mismo dia e importe NO son duplicado
+  assert.ok(!api.isDuplicateInvoice_(idx2, "J. EXPÓSITO", "26006999", "2026-07-25", 29.12));
+  // otro dia o importe: no
+  assert.ok(!api.isDuplicateInvoice_(idx2, "J. EXPÓSITO", "", "2026-07-26", 29.12));
+  assert.ok(!api.isDuplicateInvoice_(idx2, "J. EXPÓSITO", "", "2026-07-25", 30));
 });

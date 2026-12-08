@@ -244,3 +244,20 @@ test("la compra manual confirmada se reconoce por el NIF aunque el proveedor sea
     globalThis.fetch = (async () => new Response(registry, { status: 200, headers: { "content-type": "text/csv" } })) as typeof fetch;
   }
 });
+
+test("la misma factura leída dos veces (una con la fecha como número) cuenta una sola vez", async () => {
+  const doubled = [
+    header,
+    line({ 0: "2026-07-25", 2: "compra", 4: "26006812", 5: "DOBLE LECTURA, S.L.", 6: "B12345674", 7: "A", 9: "28", 10: "4%", 11: "1,12", 12: "29,12", 13: "pagado", 18: "https://drive.google.com/file/d/DBL001/view", 20: "sí" }),
+    line({ 0: "2026-07-25", 2: "compra", 4: "25-07-26", 5: "DOBLE LECTURA, S.L.", 6: "B12345674", 7: "A", 9: "28", 10: "4%", 11: "1,12", 12: "29,12", 13: "pagado", 18: "https://drive.google.com/file/d/DBL002/view", 20: "sí" }),
+  ].join("\n");
+  globalThis.fetch = (async () => new Response(doubled, { status: 200, headers: { "content-type": "text/csv" } })) as typeof fetch;
+  try {
+    await finance.syncPurchaseRegistry(owner);
+    const n = await withTenantTransaction(api.pool, owner, async (client) =>
+      (await client.query("select count(*)::int n from purchase_invoices where source_registry_key in ('DBL001','DBL002') and deleted_at is null")).rows[0].n as number);
+    assert.equal(n, 1);
+  } finally {
+    globalThis.fetch = (async () => new Response(registry, { status: 200, headers: { "content-type": "text/csv" } })) as typeof fetch;
+  }
+});
