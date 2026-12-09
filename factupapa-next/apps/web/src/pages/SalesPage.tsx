@@ -36,8 +36,8 @@ import {
 import { currentPeriod, periodRange } from "../utils/period";
 import { useToast } from "../ui/ToastProvider";
 import { PaymentReminderButton } from "../invoices/PaymentReminderButton";
-import { askConfirm } from "../ui/dialogs";
 import { PaidStamp } from "../ui/PaidStamp";
+import { askCollectorSide, collectDeliveryNote, CollectCancelled } from "../sales/collect-note";
 
 const statuses: Record<string, string> = {
   draft: "Borrador",
@@ -146,6 +146,10 @@ export function SalesPage() {
     }) => runNoteQuickAction(note, action, printTarget),
     onError: (_error, variables) => variables.printTarget?.close(),
   });
+  const noteCollect = useMutation({
+    mutationFn: (note: DeliveryNote) =>
+      collectDeliveryNote(note.id, `el albarán ${formatDocumentNumber(note.series, note.number)}`, queryClient),
+  });
   const preferences = useQuery({
     queryKey: ["sales-preferences"],
     queryFn: salesPreferencesApi.get,
@@ -165,7 +169,10 @@ export function SalesPage() {
   const quickCollect = useMutation({
     mutationFn: async (invoice: Invoice) => {
       const amount = Math.max(0, Number(invoice.balanceDue ?? invoice.total)).toFixed(2);
+      const ledgerSide = await askCollectorSide(`la factura ${formatDocumentNumber(invoice.series, invoice.number)} (${formatMoney(amount)})`);
+      if (!ledgerSide) throw new CollectCancelled();
       const input = {
+        ledgerSide,
         amount,
         paidAt: `${todayLocal()}T12:00:00`,
         method: null,
@@ -185,7 +192,8 @@ export function SalesPage() {
       ]);
       toast.show("Factura marcada como pagada.");
     },
-    onError: () => {
+    onError: (error) => {
+      if (error instanceof CollectCancelled) return;
       toast.show("No se pudo marcar la factura como pagada. Inténtalo de nuevo.");
     },
   });
@@ -507,6 +515,19 @@ export function SalesPage() {
                       <span>Facturar</span>
                     </label>
                   )}
+                  {selectable && !note.paidAt && (
+                    <button
+                      type="button"
+                      className="invoice-card-actions__pay"
+                      aria-label="Marcar albarán como cobrado"
+                      title="Marcar cobrado"
+                      disabled={noteBusy || noteCollect.isPending}
+                      onClick={() => noteCollect.mutate(note)}
+                    >
+                      <Banknote aria-hidden="true" />
+                      <span>Cobrado</span>
+                    </button>
+                  )}
                   {printable && (
                     <>
                       <button
@@ -581,12 +602,7 @@ export function SalesPage() {
                         aria-label="Marcar factura como pagada"
                         title="Marcar pagada"
                         disabled={actionBusy || collectBusy}
-                        onClick={async () => {
-                          const amount = invoice.balanceDue ?? invoice.total;
-                          if (await askConfirm(`¿Marcar ${formatDocumentNumber(invoice.series, invoice.number)} como pagada por ${formatMoney(amount)}? Se registrará el cobro de hoy.`)) {
-                            quickCollect.mutate(invoice);
-                          }
-                        }}
+                        onClick={() => quickCollect.mutate(invoice)}
                       >
                         <Banknote aria-hidden="true" />
                         <span>Marcar pagada</span>

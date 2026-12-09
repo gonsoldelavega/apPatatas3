@@ -8,6 +8,7 @@ import {
   type Database,
 } from "../../src/database/client.js";
 import { migrationLockPlan } from "../../src/database/migrate.js";
+import { AccountsService } from "../../src/accounts/service.js";
 import { DeliveryNoteService } from "../../src/delivery-notes/service.js";
 import { InvoiceService } from "../../src/invoices/service.js";
 import { validateInvoiceCreate, validateInvoicePatch } from "../../src/invoices/validation.js";
@@ -1497,14 +1498,46 @@ test("un albarán emitido se marca como cobrado y se desmarca; sale quién lo cr
   const note = await createIssuedNote("ALB_COBRO");
   assert.equal(note.paidAt ?? null, null);
   assert.ok(note.createdByName);
-  const paid = await delivery.setPaid(identity, note.id, true);
+  const paid = await delivery.setPaid(identity, note.id, { paid: true, side: "side_a" });
   assert.ok(paid!.paidAt);
   assert.ok(paid!.paidByName);
-  const again = await delivery.setPaid(identity, note.id, true);
+  const again = await delivery.setPaid(identity, note.id, { paid: true, side: "side_a" });
   assert.ok(again!.paidAt, "marcar dos veces no falla");
+  const entries = await withTenantTransaction<Array<{ side: string }>>(api.pool, identity, async (client) =>
+    (await client.query(`select side,amount::text amount,concept from shared_ledger_entries where source_delivery_note_id=$1 and deleted_at is null`, [note.id])).rows as Array<{ side: string }>);
+  assert.equal(entries.length, 1, "una sola anotación en Cuentas aunque se marque dos veces");
+  assert.equal(entries[0]!.side, "side_a");
   assert.equal((await delivery.pdfData(identity, note.id)).paid, true);
-  const unpaid = await delivery.setPaid(identity, note.id, false);
+  const unpaid = await delivery.setPaid(identity, note.id, { paid: false });
+  const left = await withTenantTransaction<{ n: number }>(api.pool, identity, async (client) =>
+    (await client.query(`select count(*)::int n from shared_ledger_entries where source_delivery_note_id=$1 and deleted_at is null`, [note.id])).rows[0] as { n: number });
+  assert.equal(left.n, 0, "al quitar el cobro se retira el ingreso de Cuentas");
   assert.equal(unpaid!.paidAt ?? null, null);
   assert.equal((await delivery.pdfData(identity, note.id)).paid, false);
-  await assert.rejects(() => delivery.setPaid(other, note.id, true), (error) => error instanceof HttpError && error.status === 404);
+  await assert.rejects(() => delivery.setPaid(other, note.id, { paid: true, side: "side_a" }), (error) => error instanceof HttpError && error.status === 404);
+});
+
+test("el cobro de una factura se anota en Cuentas y no repite lo ya cobrado en sus albaranes; al borrar el cobro se retira", async () => {
+  const note = await createIssuedNote("ALB_FACCOBRO");
+  await delivery.setPaid(identity, note.id, { paid: true, side: "side_b" });
+  const invoice = await createIssuedInvoice([note.id], "FAC_COBRO");
+  const accounts = new AccountsService(api.pool);
+  const payment = await accounts.addInvoicePayment(identity, invoice.id, {
+    amount: invoice.total,
+    paidAt: "2026-07-16T12:00:00Z",
+    ledgerSide: "side_a",
+  });
+  const rows = await withTenantTransaction<Array<{ side: string; amount: string }>>(api.pool, identity, async (client) =>
+    (await client.query(
+      `select side,amount::text amount from shared_ledger_entries where source_payment_id=$1 and deleted_at is null`,
+      [payment.id],
+    )).rows as Array<{ side: string; amount: string }>);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0]!.side, "side_a");
+  // El albarán ya anotó su subtotal; la factura solo anota la diferencia (el IVA).
+  assert.ok(Number(rows[0]!.amount) < Number(invoice.total));
+  await accounts.delete(identity, payment.id);
+  const left = await withTenantTransaction<number>(api.pool, identity, async (client) =>
+    Number((await client.query(`select count(*)::int n from shared_ledger_entries where source_payment_id=$1 and deleted_at is null`, [payment.id])).rows[0]!.n));
+  assert.equal(left, 0);
 });

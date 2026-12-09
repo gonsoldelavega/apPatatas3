@@ -28,6 +28,7 @@ import { ApiError } from "../api/client";
 import { Button } from "../ui/Button";
 import type { DeliveryNote, Invoice } from "../api/types";
 import { PaidStamp } from "../ui/PaidStamp";
+import { askCollectorSide, CollectCancelled, collectDeliveryNote, uncollectDeliveryNote } from "../sales/collect-note";
 import { EmptyState } from "../ui/EmptyState";
 import { LoadingScreen } from "../ui/LoadingScreen";
 import { Field } from "../ui/Field";
@@ -114,13 +115,18 @@ export function SalesDetailPage() {
     enabled: !partner && Boolean(invoice) && documentQuery.data?.status === "issued",
   });
   const addPayment = useMutation({
-    mutationFn: () => accountsApi.addInvoicePayment(id, {
+    mutationFn: async () => {
+      const ledgerSide = await askCollectorSide(`la factura (${paymentAmount} €)`);
+      if (!ledgerSide) throw new CollectCancelled();
+      return accountsApi.addInvoicePayment(id, {
+      ledgerSide,
       amount: paymentAmount.replace(",", "."),
       paidAt: `${paymentDate}T12:00:00`,
       method: paymentMethod,
       reference: null,
       notes: null,
-    }),
+      });
+    },
     onSuccess: async () => {
       setShowPayment(false); setPaymentAmount("");
       await Promise.all([
@@ -208,11 +214,13 @@ export function SalesDetailPage() {
     },
   });
   const markPaid = useMutation({
-    mutationFn: (paid: boolean) => deliveryNotesApi.setPaid(id, paid),
-    onSuccess: () => Promise.all([
-      queryClient.invalidateQueries({ queryKey: [type, id] }),
-      queryClient.invalidateQueries({ queryKey: ["delivery-notes"] }),
-    ]),
+    mutationFn: async () => {
+      const note = documentQuery.data as DeliveryNote;
+      const label = `el albarán ${formatDocumentNumber(note.series, note.number)}`;
+      if (note.paidAt) await uncollectDeliveryNote(id, label, queryClient);
+      else await collectDeliveryNote(id, label, queryClient);
+      await queryClient.invalidateQueries({ queryKey: [type, id] });
+    },
   });
   const action = useMutation({
     mutationFn: (name: "issue" | "cancel") => api[name](id),
@@ -623,7 +631,7 @@ export function SalesDetailPage() {
               <Button busy={addPayment.isPending} disabled={!paymentAmount || Number(paymentAmount.replace(",","."))<=0} onClick={()=>addPayment.mutate()}>
                 Guardar cobro
               </Button>
-              {addPayment.isError && <p role="alert">No se pudo registrar. Comprueba que el importe no supera lo pendiente.</p>}
+              {addPayment.isError && !(addPayment.error instanceof CollectCancelled) && <p role="alert">No se pudo registrar. Comprueba que el importe no supera lo pendiente.</p>}
             </div>
           )}
           {!!payments.data?.length && (
@@ -954,7 +962,7 @@ export function SalesDetailPage() {
               <Button
                 variant="secondary"
                 busy={markPaid.isPending}
-                onClick={() => markPaid.mutate(!(item as DeliveryNote).paidAt)}
+                onClick={() => markPaid.mutate()}
               >
                 {(item as DeliveryNote).paidAt ? "Quitar «cobrado»" : "Marcar como cobrado"}
               </Button>

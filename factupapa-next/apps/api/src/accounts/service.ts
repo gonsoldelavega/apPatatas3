@@ -10,6 +10,8 @@ export interface PaymentInput {
   method?: string | null;
   reference?: string | null;
   notes?: string | null;
+  /** Núcleo que cobró: si viene, el ingreso se anota solo en Cuentas. */
+  ledgerSide?: "side_a" | "side_b" | null;
 }
 
 const paymentProjection = `id,invoice_id "invoiceId",purchase_invoice_id "purchaseInvoiceId",
@@ -51,8 +53,44 @@ export class AccountsService {
           input.reference ?? null,input.notes ?? null,i.userId])).rows[0];
       await recordAudit(c,{ companyId:i.companyId,actorUserId:i.userId,entityType:"payment",
         entityId:payment.id,action:"payment.received",after:payment });
+      if (input.ledgerSide) await this.recordLedgerIncome(c,i,invoiceId,payment,input.ledgerSide);
       return payment;
     });
+  }
+
+  /**
+   * Anota el cobro de una factura como ingreso en Cuentas. Si algún albarán de la factura ya se cobró y anotó
+   * antes (sin IVA), esa parte no se vuelve a contar.
+   */
+  private async recordLedgerIncome(
+    c: import("pg").PoolClient,
+    i: SessionIdentity,
+    invoiceId: string,
+    payment: { id: string; amount: string },
+    side: "side_a" | "side_b",
+  ) {
+    const credit = Number(
+      (await c.query<{ v: string }>(
+        `select coalesce(sum(e.amount),0)::text v from shared_ledger_entries e
+         join invoice_delivery_notes idn on idn.delivery_note_id=e.source_delivery_note_id
+         where idn.invoice_id=$1 and idn.released_at is null and e.deleted_at is null`, [invoiceId])).rows[0]!.v);
+    const alreadyApplied = Number(
+      (await c.query<{ v: string }>(
+        `select coalesce(sum(p.amount-e.amount),0)::text v from shared_ledger_entries e
+         join payments p on p.id=e.source_payment_id
+         where p.invoice_id=$1 and e.deleted_at is null and p.id<>$2`, [invoiceId, payment.id])).rows[0]!.v);
+    const creditLeft = Math.max(0, credit - alreadyApplied);
+    const entryAmount = Math.round((Number(payment.amount) - Math.min(creditLeft, Number(payment.amount))) * 100) / 100;
+    if (entryAmount <= 0) return;
+    const invoice = (await c.query<{ label: string; customer: string }>(
+      `select series||'-'||number label,contact_legal_name customer from invoices where id=$1`, [invoiceId])).rows[0];
+    await c.query(
+      `insert into shared_ledger_entries(company_id,entry_date,kind,side,amount,concept,notes,created_by_user_id,created_by_name,source_payment_id)
+       values($1,current_date,'income',$2,$3::numeric,$4,$5,$6,$7,$8)`,
+      [i.companyId, side, entryAmount.toFixed(2),
+        `Factura ${invoice?.label ?? ""} · ${invoice?.customer ?? "cliente"}`.slice(0, 200),
+        "Anotado automáticamente al registrar el cobro de la factura.",
+        i.userId, (i.displayName?.trim() || i.email.split("@")[0] || "Usuario").slice(0, 120), payment.id]);
   }
 
   async addPurchasePayment(i: SessionIdentity, purchaseId: string, input: PaymentInput) {
@@ -80,6 +118,9 @@ export class AccountsService {
     return withTenantTransaction(this.pool, i, async (c) => {
       const before = (await c.query(`select ${paymentProjection} from payments where id=$1`, [paymentId])).rows[0];
       if (!before) throw new HttpError("not_found", 404);
+      await c.query(
+        `update shared_ledger_entries set deleted_at=now(),deleted_by_name=$2 where source_payment_id=$1 and deleted_at is null`,
+        [paymentId, (i.displayName?.trim() || i.email.split("@")[0] || "Usuario").slice(0, 120)]);
       await c.query(`delete from payments where id=$1`, [paymentId]);
       await recordAudit(c,{ companyId:i.companyId,actorUserId:i.userId,entityType:"payment",
         entityId:paymentId,action:"payment.deleted",before });

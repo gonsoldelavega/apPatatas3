@@ -259,6 +259,7 @@ Diagnóstico del 7 dic 2026: ~24 compras (~1.947 €) estaban dobles porque el O
 
 ## Albarán cobrado y sello en la app
 
+- Cobro con quién cobró (migraciones 0057/0058): al marcar un albarán como cobrado (`POST /delivery-notes/:id/paid {paid, side}`) o al registrar el cobro de una factura (`ledgerSide` en el pago) la app pregunta qué núcleo cobró (side_a/side_b) y anota solo el ingreso en Cuentas (`shared_ledger_entries.source_delivery_note_id` / `source_payment_id`). Si la factura incluye albaranes ya anotados, solo se anota la diferencia. Al desmarcar o borrar el cobro, el apunte se retira (borrado lógico).
 - `delivery_note_payments` (migración 0056): una fila por albarán emitido marcado como cobrado (`POST /delivery-notes/:id/paid {paid}`; cualquier socio puede marcarlo). El PDF del albarán lleva el sello si está marcado o si su factura está cobrada entera.
 - En la app el sello inclinado `PaidStamp` sale en tarjetas y detalle de facturas con `paymentStatus='paid'` y de albaranes con `paidAt`.
 - Bandejas de entrada del agente de facturas (Apps Script): `99_PENDIENTE_DE_CLASIFICAR` (principal) y `00_INBOX_FACTURAS` (`extraInputFolderIds`, donde guarda Muse/WhatsApp).

@@ -95,9 +95,11 @@ export function createDeliveryNoteRoutes(
     const paidRoute = url.pathname.match(/^\/delivery-notes\/([^/]+)\/paid$/);
     if (paidRoute && request.method === "POST") {
       const identity = await auth.authenticate(bearerToken(request));
-      const body = (await readJson(request)) as { paid?: unknown };
+      const body = (await readJson(request)) as { paid?: unknown; side?: unknown };
       if (typeof body?.paid !== "boolean") throw new HttpError("invalid_request", 400);
-      json(response, 200, await service.setPaid(identity, requireUuid(paidRoute[1]), body.paid));
+      const side = body.side === "side_a" || body.side === "side_b" ? body.side : undefined;
+      if (body.paid && !side) throw new HttpError("invalid_request", 400);
+      json(response, 200, await service.setPaid(identity, requireUuid(paidRoute[1]), { paid: body.paid, ...(side ? { side } : {}) }));
       return true;
     }
     const line = url.pathname.match(

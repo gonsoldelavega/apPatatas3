@@ -401,19 +401,48 @@ export class DeliveryNoteService {
     });
   }
   /** Marca o desmarca un albarán como cobrado. Con factura asociada, el cobro se registra en la factura. */
-  async setPaid(identity: SessionIdentity, id: string, paid: boolean) {
+  async setPaid(identity: SessionIdentity, id: string, input: { paid: boolean; side?: "side_a" | "side_b" }) {
+    const { paid, side } = input;
+    if (paid && !side) throw new HttpError("invalid_request", 400);
     return withTenantTransaction(this.pool, identity, async (client) => {
       const before = await this.repository.get(client, id, true);
       if (!before) throw new HttpError("not_found", 404);
       if (before.status !== "issued") throw new HttpError("conflict", 409);
       if (paid) {
-        await client.query(
-          `insert into delivery_note_payments(company_id,delivery_note_id,amount,paid_by_user_id)
-           values($1,$2,$3,$4) on conflict(company_id,delivery_note_id) do nothing`,
-          [identity.companyId, id, before.subtotal, identity.userId],
+        const inserted = await client.query(
+          `insert into delivery_note_payments(company_id,delivery_note_id,amount,paid_by_user_id,side)
+           values($1,$2,$3,$4,$5) on conflict(company_id,delivery_note_id) do nothing returning id`,
+          [identity.companyId, id, before.subtotal, identity.userId, side],
         );
+        // Solo la primera vez: anota el ingreso en Cuentas para el núcleo que cobró.
+        if (inserted.rowCount && Number(before.subtotal) > 0) {
+          const customer = await client.query<{ name: string } & QueryResultRow>(
+            `select coalesce(nullif(trade_name,''),legal_name) name from contacts where id=$1`,
+            [before.contactId],
+          );
+          const label = `${before.series}-${before.number}`;
+          await client.query(
+            `insert into shared_ledger_entries(company_id,entry_date,kind,side,amount,concept,notes,created_by_user_id,created_by_name,source_delivery_note_id)
+             values($1,current_date,'income',$2,$3::numeric,$4,$5,$6,$7,$8)`,
+            [
+              identity.companyId,
+              side,
+              before.subtotal,
+              `Albarán ${label} · ${customer.rows[0]?.name ?? "cliente"}`.slice(0, 200),
+              "Anotado automáticamente al marcar el albarán como cobrado.",
+              identity.userId,
+              (identity.displayName?.trim() || identity.email.split("@")[0] || "Usuario").slice(0, 120),
+              id,
+            ],
+          );
+        }
       } else {
         await client.query(`delete from delivery_note_payments where delivery_note_id=$1`, [id]);
+        await client.query(
+          `update shared_ledger_entries set deleted_at=now(),deleted_by_name=$2
+           where source_delivery_note_id=$1 and deleted_at is null`,
+          [id, (identity.displayName?.trim() || identity.email.split("@")[0] || "Usuario").slice(0, 120)],
+        );
       }
       const after = await this.repository.get(client, id);
       await recordAudit(client, {

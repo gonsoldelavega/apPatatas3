@@ -7,7 +7,9 @@ import type { RouteHandler } from "../http/router.js";
 import { AccountsService, type PaymentInput } from "./service.js";
 
 function payment(body: Record<string, unknown>): PaymentInput {
-  assertAllowedKeys(body,["amount","paidAt","method","reference","notes"]);
+  assertAllowedKeys(body,["amount","paidAt","method","reference","notes","ledgerSide"]);
+  if (body.ledgerSide !== undefined && body.ledgerSide !== null && body.ledgerSide !== "side_a" && body.ledgerSide !== "side_b")
+    throw new HttpError("invalid_request",400);
   const paidAt = typeof body.paidAt === "string" && !Number.isNaN(Date.parse(body.paidAt))
     ? new Date(body.paidAt).toISOString() : null;
   if (!paidAt) throw new HttpError("invalid_request",400);
@@ -19,6 +21,7 @@ function payment(body: Record<string, unknown>): PaymentInput {
     method: optionalText(body.method,50) ?? null,
     reference: optionalText(body.reference,200) ?? null,
     notes: optionalText(body.notes,1000) ?? null,
+    ledgerSide: body.ledgerSide === "side_a" || body.ledgerSide === "side_b" ? body.ledgerSide : null,
   };
 }
 

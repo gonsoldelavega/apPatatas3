@@ -280,10 +280,10 @@ export const deliveryNotesApi = {
       method: "POST",
       body: "{}",
     }),
-  setPaid: (id: string, paid: boolean) =>
+  setPaid: (id: string, input: { paid: boolean; side?: "side_a" | "side_b" }) =>
     apiClient.request<DeliveryNote>(`/delivery-notes/${id}/paid`, {
       method: "POST",
-      body: JSON.stringify({ paid }),
+      body: JSON.stringify(input),
     }),
   cancel: (id: string) =>
     apiClient.request<DeliveryNote>(`/delivery-notes/${id}/cancel`, {
@@ -600,6 +600,7 @@ export const accountsApi = {
     apiClient.request<Payment[]>(`/purchases/${purchaseId}/payments`),
   addInvoicePayment: (invoiceId: string, input: {
     amount: string; paidAt: string; method: string | null; reference: string | null; notes: string | null;
+    ledgerSide?: "side_a" | "side_b" | null;
   }) => apiClient.request<Payment>(`/invoices/${invoiceId}/payments`, {
     method: "POST", body: JSON.stringify(input),
   }),
