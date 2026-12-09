@@ -119,6 +119,13 @@ jobs:
         shell: bash
         run: bash factupapa-next/scripts/diagnose-balance.sh "${GITHUB_WORKSPACE}"
 
+      - name: Diagnose cuentas
+        if: >-
+          github.event_name == 'push' &&
+          contains(github.event.head_commit.message, '[diagnose-cuentas]')
+        shell: bash
+        run: bash factupapa-next/scripts/diagnose-cuentas.sh "${GITHUB_WORKSPACE}"
+
       - name: Cleanup duplicate purchases (report)
         if: >-
           github.event_name == 'push' &&
