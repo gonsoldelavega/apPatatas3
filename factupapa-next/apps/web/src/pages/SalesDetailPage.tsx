@@ -27,6 +27,7 @@ import {
 import { ApiError } from "../api/client";
 import { Button } from "../ui/Button";
 import type { DeliveryNote, Invoice } from "../api/types";
+import { PaidStamp } from "../ui/PaidStamp";
 import { EmptyState } from "../ui/EmptyState";
 import { LoadingScreen } from "../ui/LoadingScreen";
 import { Field } from "../ui/Field";
@@ -205,6 +206,13 @@ export function SalesDetailPage() {
       setEditProductId("");
       await queryClient.invalidateQueries({ queryKey: [type, id] });
     },
+  });
+  const markPaid = useMutation({
+    mutationFn: (paid: boolean) => deliveryNotesApi.setPaid(id, paid),
+    onSuccess: () => Promise.all([
+      queryClient.invalidateQueries({ queryKey: [type, id] }),
+      queryClient.invalidateQueries({ queryKey: ["delivery-notes"] }),
+    ]),
   });
   const action = useMutation({
     mutationFn: (name: "issue" | "cancel") => api[name](id),
@@ -439,6 +447,9 @@ export function SalesDetailPage() {
         </Link>
       ) : null}
       <section className="detail-card">
+        {(invoiceItem
+          ? invoiceItem.status === "issued" && invoiceItem.paymentStatus === "paid"
+          : Boolean((item as DeliveryNote).paidAt)) && <PaidStamp className="paid-stamp--large" />}
         {item?.createdByName && (
           <p className="field-help">
             <strong>Creado por:</strong> {item.createdByName}
@@ -937,6 +948,23 @@ export function SalesDetailPage() {
           )}
           {item.status === "cancelled" && (
             <p className="form-hint">Un albarán cancelado no se imprime.</p>
+          )}
+          {item.status === "issued" && (
+            <>
+              <Button
+                variant="secondary"
+                busy={markPaid.isPending}
+                onClick={() => markPaid.mutate(!(item as DeliveryNote).paidAt)}
+              >
+                {(item as DeliveryNote).paidAt ? "Quitar «cobrado»" : "Marcar como cobrado"}
+              </Button>
+              {(item as DeliveryNote).paidAt && (
+                <p className="form-hint">
+                  Cobrado{(item as DeliveryNote).paidByName ? ` · lo marcó ${(item as DeliveryNote).paidByName}` : ""}.
+                </p>
+              )}
+              {markPaid.isError && <p role="alert">No se pudo guardar el cobro.</p>}
+            </>
           )}
           {item.status === "issued" && (
             <p className="form-hint">Mientras no esté facturado puedes corregir cantidades y precios; el PDF siempre sale con los datos actuales.</p>

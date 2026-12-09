@@ -367,7 +367,7 @@ export class DeliveryNoteService {
            select 1 from invoice_delivery_notes idn join invoices i on i.id=idn.invoice_id
            where idn.delivery_note_id=$1 and i.status='issued' and i.total>0
              and coalesce((select sum(pay.amount) from payments pay where pay.invoice_id=i.id),0)+0.01>=i.total
-         ) paid`,
+         ) or exists(select 1 from delivery_note_payments dnp where dnp.delivery_note_id=$1) paid`,
         [id],
       );
       return { note, paid: paid.rows[0]?.paid === true, issuer: issuer.rows[0], customer: customer.rows[0] };
@@ -395,6 +395,34 @@ export class DeliveryNoteService {
         entityId: id,
         action: "delivery_note.issued",
         before: note,
+        after,
+      });
+      return after;
+    });
+  }
+  /** Marca o desmarca un albarán como cobrado. Con factura asociada, el cobro se registra en la factura. */
+  async setPaid(identity: SessionIdentity, id: string, paid: boolean) {
+    return withTenantTransaction(this.pool, identity, async (client) => {
+      const before = await this.repository.get(client, id, true);
+      if (!before) throw new HttpError("not_found", 404);
+      if (before.status !== "issued") throw new HttpError("conflict", 409);
+      if (paid) {
+        await client.query(
+          `insert into delivery_note_payments(company_id,delivery_note_id,amount,paid_by_user_id)
+           values($1,$2,$3,$4) on conflict(company_id,delivery_note_id) do nothing`,
+          [identity.companyId, id, before.subtotal, identity.userId],
+        );
+      } else {
+        await client.query(`delete from delivery_note_payments where delivery_note_id=$1`, [id]);
+      }
+      const after = await this.repository.get(client, id);
+      await recordAudit(client, {
+        companyId: identity.companyId,
+        actorUserId: identity.userId,
+        entityType: "delivery_note",
+        entityId: id,
+        action: paid ? "delivery_note.paid" : "delivery_note.unpaid",
+        before,
         after,
       });
       return after;

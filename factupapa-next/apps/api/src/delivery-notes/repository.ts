@@ -6,7 +6,7 @@ import type {
   DeliveryCreate,
   DeliveryPatch,
 } from "./types.js";
-const noteProjection = `id, contact_id as "contactId", number, series, issue_date::text as "issueDate", status, notes, subtotal, tax_total as "taxTotal", total, created_at as "createdAt", updated_at as "updatedAt", issued_at as "issuedAt", cancelled_at as "cancelledAt", public.member_display_name(created_by_user_id) as "createdByName"`;
+const noteProjection = `id, contact_id as "contactId", number, series, issue_date::text as "issueDate", status, notes, subtotal, tax_total as "taxTotal", total, created_at as "createdAt", updated_at as "updatedAt", issued_at as "issuedAt", cancelled_at as "cancelledAt", public.member_display_name(created_by_user_id) as "createdByName", (select dnp.paid_at from delivery_note_payments dnp where dnp.delivery_note_id=delivery_notes.id) as "paidAt", (select public.member_display_name(dnp.paid_by_user_id) from delivery_note_payments dnp where dnp.delivery_note_id=delivery_notes.id) as "paidByName"`;
 const lineProjection = `id, product_id as "productId", description, (select p.document_name from products p where p.id = product_id) as "documentName", quantity, unit, unit_price as "unitPrice", tax_rate as "taxRate", line_subtotal as "lineSubtotal", line_tax as "lineTax", line_total as "lineTotal", position`;
 export class DeliveryNoteRepository {
   async get(

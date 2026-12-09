@@ -37,6 +37,7 @@ import { currentPeriod, periodRange } from "../utils/period";
 import { useToast } from "../ui/ToastProvider";
 import { PaymentReminderButton } from "../invoices/PaymentReminderButton";
 import { askConfirm } from "../ui/dialogs";
+import { PaidStamp } from "../ui/PaidStamp";
 
 const statuses: Record<string, string> = {
   draft: "Borrador",
@@ -449,6 +450,9 @@ export function SalesPage() {
           const detailUrl = `/ventas/${tab === "delivery" ? "albaranes" : "facturas"}/${item.id}`;
           const card = (
             <Link className="entity-card" to={detailUrl}>
+              {(tab === "delivery"
+                ? Boolean((item as DeliveryNote).paidAt)
+                : invoice?.status === "issued" && invoice.paymentStatus === "paid") && <PaidStamp />}
               <span className="entity-card__icon">
                 {tab === "delivery" ? <ScrollText /> : <FileText />}
               </span>

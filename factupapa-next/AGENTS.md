@@ -256,3 +256,9 @@ Diagnóstico del 7 dic 2026: ~24 compras (~1.947 €) estaban dobles porque el O
 - Sello «PAGADO» en el PDF: factura con `paymentStatus='paid'`; albarán cuya factura asociada está cobrada entera (`DeliveryPdfData.paid`).
 - `createdByName` (factura/albarán) solo se muestra en la app, nunca en el PDF. Sale de `public.member_display_name()` (security definer, solo miembros de la empresa de la sesión) porque `users` tiene RLS.
 - Producción (`production_runs.contact_id`): cliente opcional por producción.
+
+## Albarán cobrado y sello en la app
+
+- `delivery_note_payments` (migración 0056): una fila por albarán emitido marcado como cobrado (`POST /delivery-notes/:id/paid {paid}`; cualquier socio puede marcarlo). El PDF del albarán lleva el sello si está marcado o si su factura está cobrada entera.
+- En la app el sello inclinado `PaidStamp` sale en tarjetas y detalle de facturas con `paymentStatus='paid'` y de albaranes con `paidAt`.
+- Bandejas de entrada del agente de facturas (Apps Script): `99_PENDIENTE_DE_CLASIFICAR` (principal) y `00_INBOX_FACTURAS` (`extraInputFolderIds`, donde guarda Muse/WhatsApp).

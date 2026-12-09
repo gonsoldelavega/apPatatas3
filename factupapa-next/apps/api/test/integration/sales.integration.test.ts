@@ -1492,3 +1492,19 @@ test("el tipo de factura (única, semanal, quincenal, mensual) se guarda, se cam
   assert.equal(validateInvoiceCreate({ contactId: customerId, issueDate: "2026-11-10", periodKind: "weekly" }).periodKind, "weekly");
   assert.equal(validateInvoicePatch({ periodKind: null }).periodKind, null);
 });
+
+test("un albarán emitido se marca como cobrado y se desmarca; sale quién lo creó y quién lo cobró", async () => {
+  const note = await createIssuedNote("ALB_COBRO");
+  assert.equal(note.paidAt ?? null, null);
+  assert.ok(note.createdByName);
+  const paid = await delivery.setPaid(identity, note.id, true);
+  assert.ok(paid!.paidAt);
+  assert.ok(paid!.paidByName);
+  const again = await delivery.setPaid(identity, note.id, true);
+  assert.ok(again!.paidAt, "marcar dos veces no falla");
+  assert.equal((await delivery.pdfData(identity, note.id)).paid, true);
+  const unpaid = await delivery.setPaid(identity, note.id, false);
+  assert.equal(unpaid!.paidAt ?? null, null);
+  assert.equal((await delivery.pdfData(identity, note.id)).paid, false);
+  await assert.rejects(() => delivery.setPaid(other, note.id, true), (error) => error instanceof HttpError && error.status === 404);
+});

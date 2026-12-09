@@ -280,6 +280,11 @@ export const deliveryNotesApi = {
       method: "POST",
       body: "{}",
     }),
+  setPaid: (id: string, paid: boolean) =>
+    apiClient.request<DeliveryNote>(`/delivery-notes/${id}/paid`, {
+      method: "POST",
+      body: JSON.stringify({ paid }),
+    }),
   cancel: (id: string) =>
     apiClient.request<DeliveryNote>(`/delivery-notes/${id}/cancel`, {
       method: "POST",

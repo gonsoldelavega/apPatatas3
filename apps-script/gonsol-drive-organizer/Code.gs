@@ -13,6 +13,8 @@
 
 const GONSOL_CONFIG = {
   inputFolderId: '1ETAzvmssbDM7cLDUEy89quY0xEnNecd4',
+  // Otras bandejas de entrada que tambien se procesan (Muse/WhatsApp guarda aqui: 00_INBOX_FACTURAS).
+  extraInputFolderIds: ['1eNOAPuoKDhyCPJBNkIrqq2QP91j5_CSF'],
   purchasesRootFolderId: '1Q627xLAkvxB_MqUMCYPsTXRKoJIOvMvR',
   masterSpreadsheetId: '1wbpVv9TpJGz7KkM-k2BusqHnEzUikOaadRWbdkMDbDU',
   registrySheetName: 'REGISTRO',
@@ -300,12 +302,21 @@ function processPurchaseInvoicesDaily() {
   }
 
   const duplicateIndex = buildDuplicateIndex_(sheet);
-  const files = inputFolder.getFiles();
   const results = [];
   let processed = 0;
+  const pending = [];
+  [inputFolder].concat((GONSOL_CONFIG.extraInputFolderIds || []).map(function(id) {
+    try { return DriveApp.getFolderById(id); } catch (error) {
+      console.error('Bandeja extra no accesible ' + id + ': ' + error);
+      return null;
+    }
+  }).filter(Boolean)).forEach(function(folder) {
+    const iterator = folder.getFiles();
+    while (iterator.hasNext() && pending.length < GONSOL_CONFIG.maxFilesPerRun * 3) pending.push(iterator.next());
+  });
 
-  while (files.hasNext() && processed < GONSOL_CONFIG.maxFilesPerRun) {
-    const file = files.next();
+  for (let index = 0; index < pending.length && processed < GONSOL_CONFIG.maxFilesPerRun; index++) {
+    const file = pending[index];
     if (!isSupportedInvoiceFile_(file)) {
       continue;
     }

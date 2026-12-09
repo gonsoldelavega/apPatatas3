@@ -144,6 +144,8 @@ const rules: Rule[] = [
   { methods: ["POST"], pattern: /^\/delivery-notes$/, decide: bodyCheck("delivery_note_create") },
   { methods: ["PATCH"], pattern: new RegExp(`^/delivery-notes/(${UUID})$`), decide: doc("delivery_note", "edit") },
   { methods: ["POST"], pattern: new RegExp(`^/delivery-notes/(${UUID})/(?:issue|lines)$`), decide: doc("delivery_note", "edit") },
+  // Marcar un albarán como cobrado: lo hace quien cobra, aunque no lo haya creado.
+  { methods: ["POST"], pattern: new RegExp(`^/delivery-notes/${UUID}/paid$`), decide: () => plain },
   { methods: ["PATCH", "DELETE"], pattern: new RegExp(`^/delivery-notes/(${UUID})/lines/[^/]+$`), decide: doc("delivery_note", "edit") },
   // ── Catálogo en SOLO LECTURA (para poder elegir cliente y producto) ─────────
   { methods: GET, pattern: /^\/contacts$/, decide: () => plain },

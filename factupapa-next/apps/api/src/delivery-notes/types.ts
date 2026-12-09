@@ -27,6 +27,9 @@ export interface DeliveryNote {
   invoice?: DeliveryNoteInvoiceRef | null;
   /** Quién creó el albarán. Solo se muestra en la app, nunca en el PDF. */
   createdByName?: string | null;
+  /** Cobrado en el acto (sin factura): cuándo y quién lo marcó. */
+  paidAt?: Date | null;
+  paidByName?: string | null;
   contactId: string;
   number: number | null;
   series: string;

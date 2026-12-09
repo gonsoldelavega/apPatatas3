@@ -1,4 +1,5 @@
 import type { AuthApplication } from "../auth/service.js";
+import { HttpError } from "../http/errors.js";
 import { bearerToken, readJson, requireUuid } from "../http/request.js";
 import { json, noContent } from "../http/response.js";
 import type { RouteHandler } from "../http/router.js";
@@ -89,6 +90,14 @@ export function createDeliveryNoteRoutes(
           requireUuid(action[1]),
         ),
       );
+      return true;
+    }
+    const paidRoute = url.pathname.match(/^\/delivery-notes\/([^/]+)\/paid$/);
+    if (paidRoute && request.method === "POST") {
+      const identity = await auth.authenticate(bearerToken(request));
+      const body = (await readJson(request)) as { paid?: unknown };
+      if (typeof body?.paid !== "boolean") throw new HttpError("invalid_request", 400);
+      json(response, 200, await service.setPaid(identity, requireUuid(paidRoute[1]), body.paid));
       return true;
     }
     const line = url.pathname.match(

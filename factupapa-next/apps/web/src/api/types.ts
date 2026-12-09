@@ -381,6 +381,8 @@ export interface SalesLine {
 export interface DeliveryNote {
   id: string;
   createdByName?: string | null;
+  paidAt?: string | null;
+  paidByName?: string | null;
   /** Factura en la que se incluyó (solo en el detalle de un albarán facturado). */
   invoice?: { id: string; series: string; number: number | null; status: "draft" | "issued" | "cancelled" } | null;
   contactId: string;
