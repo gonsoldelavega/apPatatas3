@@ -142,6 +142,22 @@ jobs:
           CLEANUP_APPLY: "1"
         run: bash factupapa-next/scripts/cleanup-registry-dups.sh "${GITHUB_WORKSPACE}"
 
+      - name: Cleanup demo ledger entries (report)
+        if: >-
+          github.event_name == 'push' &&
+          contains(github.event.head_commit.message, '[cleanup-demo-ledger-dry]')
+        shell: bash
+        run: bash factupapa-next/scripts/cleanup-demo-ledger.sh "${GITHUB_WORKSPACE}"
+
+      - name: Cleanup demo ledger entries (apply)
+        if: >-
+          github.event_name == 'push' &&
+          contains(github.event.head_commit.message, '[cleanup-demo-ledger-apply]')
+        shell: bash
+        env:
+          CLEANUP_APPLY: "1"
+        run: bash factupapa-next/scripts/cleanup-demo-ledger.sh "${GITHUB_WORKSPACE}"
+
       - name: Set up Node.js
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:

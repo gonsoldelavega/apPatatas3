@@ -46,7 +46,8 @@ test("una factura se puede marcar como pagada directamente desde el listado", as
   await expect(markPaid).toContainText("Marcar pagada");
 
   await markPaid.click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Aceptar" }).click();
+  // Ahora pregunta quién ha cobrado (núcleo) y anota el ingreso en Cuentas.
+  await page.getByRole("alertdialog").getByRole("button", { name: "Irene y Nando" }).click();
 
   await expect(page.getByText("Factura marcada como pagada.", { exact: true })).toBeVisible();
   await expect(invoiceCard.getByText("Pagada", { exact: true })).toBeVisible();
