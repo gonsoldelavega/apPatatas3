@@ -6,6 +6,7 @@ export const productProjection = `
   name,
   description,
   sku,
+  document_name as "documentName",
   unit,
   sale_price as "salePrice",
   estimated_cost as "estimatedCost",
@@ -27,12 +28,12 @@ export class ProductRepository {
   async create(client: PoolClient, companyId: string, input: ProductCreate): Promise<ProductRecord> {
     const result = await client.query<ProductRecord & QueryResultRow>(
       `insert into products(company_id, name, description, sku, unit, sale_price, estimated_cost, tax_rate,
-         package_kind,package_label,units_per_package,package_cost,expected_loss_rate)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+         package_kind,package_label,units_per_package,package_cost,expected_loss_rate,document_name)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
        returning ${productProjection}`,
       [companyId, input.name, input.description ?? null, input.sku ?? null, input.unit, input.salePrice,
         input.estimatedCost ?? null, input.taxRate, input.packageKind ?? "none", input.packageLabel ?? null,
-        input.unitsPerPackage ?? null, input.packageCost ?? null, input.expectedLossRate ?? "0"],
+        input.unitsPerPackage ?? null, input.packageCost ?? null, input.expectedLossRate ?? "0", input.documentName ?? null],
     );
     return result.rows[0]!;
   }
@@ -68,7 +69,7 @@ export class ProductRepository {
 
   async update(client: PoolClient, id: string, input: ProductPatch): Promise<ProductRecord | null> {
     const columns = {
-      name: "name", description: "description", sku: "sku", unit: "unit", salePrice: "sale_price",
+      name: "name", description: "description", sku: "sku", documentName: "document_name", unit: "unit", salePrice: "sale_price",
       estimatedCost: "estimated_cost", taxRate: "tax_rate", isActive: "is_active",
       packageKind: "package_kind", packageLabel: "package_label", unitsPerPackage: "units_per_package",
       packageCost: "package_cost", expectedLossRate: "expected_loss_rate",

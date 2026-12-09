@@ -6,6 +6,7 @@ export interface InvoiceLine {
   id: string;
   productId: string | null;
   description: string;
+  documentName?: string | null;
   quantity: string;
   unit: ProductUnit;
   unitPrice: string;
@@ -22,6 +23,8 @@ export interface InvoiceLine {
 }
 export interface Invoice {
   id: string;
+  /** Quién creó la factura. Solo se muestra en la app, nunca en el PDF. */
+  createdByName?: string | null;
   contactId: string;
   number: number | null;
   series: string;

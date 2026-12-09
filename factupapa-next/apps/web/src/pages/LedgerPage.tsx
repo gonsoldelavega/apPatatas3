@@ -24,15 +24,16 @@ export function LedgerPage() {
   };
 
   const [kind, setKind] = useState<LedgerKind>("expense");
-  const [side, setSide] = useState<Side>(owner ? "side_a" : "side_b");
+  const [side, setSide] = useState<Side | "">("");
   const [amount, setAmount] = useState("");
   const [concept, setConcept] = useState("");
   const [date, setDate] = useState(todayLocal());
   const add = useMutation({
-    mutationFn: () => ledgerApi.create({ kind, side, amount: amount.trim().replace(",", "."), concept: concept.trim(), entryDate: date }),
+    mutationFn: () => ledgerApi.create({ kind, side: side as Side, amount: amount.trim().replace(",", "."), concept: concept.trim(), entryDate: date }),
     onSuccess: async () => {
       setAmount("");
       setConcept("");
+      setSide("");
       await refresh();
     },
   });
@@ -55,7 +56,7 @@ export function LedgerPage() {
   const validAmount = /^\d{1,12}([.,]\d{1,2})?$/.test(amount.trim()) && Number(amount.replace(",", ".")) > 0;
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (validAmount && concept.trim()) add.mutate();
+    if (validAmount && concept.trim() && side) add.mutate();
   };
   const kindHelp =
     kind === "expense"
@@ -144,7 +145,8 @@ export function LedgerPage() {
             </button>
           ))}
         </div>
-        <SelectField label={kind === "expense" ? "Quién lo ha pagado" : kind === "income" ? "Quién lo ha cobrado" : "Quién paga"} value={side} onChange={(event) => setSide(event.target.value as Side)}>
+        <SelectField label={kind === "expense" ? "Quién lo ha pagado" : kind === "income" ? "Quién lo ha cobrado" : "Quién paga"} value={side} onChange={(event) => setSide(event.target.value as Side | "")}>
+          <option value="">Elige quién…</option>
           <option value="side_a">{sideLabelFor("side_a")}</option>
           <option value="side_b">{sideLabelFor("side_b")}</option>
         </SelectField>
@@ -154,7 +156,7 @@ export function LedgerPage() {
           <Field label="Fecha" type="date" value={date} onChange={(event) => setDate(event.target.value)} />
         </div>
         <Field label="Concepto" placeholder="Ej.: Material para el negocio" value={concept} onChange={(event) => setConcept(event.target.value)} />
-        <Button type="submit" icon={<Plus />} busy={add.isPending} disabled={!validAmount || !concept.trim()}>
+        <Button type="submit" icon={<Plus />} busy={add.isPending} disabled={!validAmount || !concept.trim() || !side}>
           Añadir apunte
         </Button>
         {add.isError && (

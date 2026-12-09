@@ -467,7 +467,7 @@ export function SalesPage() {
                     {contactName((item as DeliveryNote).contactId)}
                   </small>
                 )}
-                <small className="entity-card__date">{item.issueDate}</small>
+                <small className="entity-card__date">{item.issueDate}{item.createdByName ? ` · ${item.createdByName}` : ""}</small>
                 <span className={`status ${invoice?.status === "issued" ? `payment-status payment-status--${invoice.paymentStatus}` : `status--${item.status}`}`}>
                   {statusLabel ?? item.status}
                 </span>

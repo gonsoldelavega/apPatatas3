@@ -4,6 +4,7 @@ export interface DeliveryLine {
   id: string;
   productId: string | null;
   description: string;
+  documentName?: string | null;
   quantity: string;
   unit: ProductUnit;
   unitPrice: string;
@@ -24,6 +25,8 @@ export interface DeliveryNote {
   id: string;
   /** Solo en el detalle de un albarán facturado. */
   invoice?: DeliveryNoteInvoiceRef | null;
+  /** Quién creó el albarán. Solo se muestra en la app, nunca en el PDF. */
+  createdByName?: string | null;
   contactId: string;
   number: number | null;
   series: string;
@@ -62,6 +65,8 @@ export interface DeliveryLineInput {
 }
 export interface DeliveryPdfData {
   note: DeliveryNote;
+  /** La factura que incluye este albarán está cobrada por completo: se imprime el sello PAGADO. */
+  paid?: boolean;
   issuer: {
     name: string;
     taxId: string | null;

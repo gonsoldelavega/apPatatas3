@@ -2,7 +2,7 @@ import { HttpError } from "../http/errors.js";
 import { assertAllowedKeys, decimalString, listQuery, optionalBoolean, optionalText, requiredText, taxRate } from "../domain/validation.js";
 import type { PackageKind, ProductCreate, ProductListQuery, ProductPatch, ProductUnit } from "./types.js";
 
-const fields = ["name", "description", "sku", "unit", "salePrice", "estimatedCost", "taxRate", "isActive",
+const fields = ["name", "description", "sku", "documentName", "unit", "salePrice", "estimatedCost", "taxRate", "isActive",
   "packageKind","packageLabel","unitsPerPackage","packageCost","expectedLossRate"] as const;
 
 function unit(value: unknown): ProductUnit {
@@ -36,6 +36,7 @@ export function validateProductCreate(body: Record<string, unknown>): ProductCre
     name: requiredText(body.name, 200),
     ...(description === undefined ? {} : { description }),
     ...(sku === undefined ? {} : { sku }),
+    ...(body.documentName === undefined ? {} : { documentName: optionalText(body.documentName, 40) ?? null }),
     unit: unit(body.unit),
     salePrice: decimalString(body.salePrice, 10, 4),
     ...(estimatedCost === undefined ? {} : { estimatedCost }),
@@ -56,6 +57,7 @@ export function validateProductPatch(body: Record<string, unknown>): ProductPatc
   if (description !== undefined) result.description = description;
   const sku = optionalText(body.sku, 64);
   if (sku !== undefined) result.sku = sku;
+  if (body.documentName !== undefined) result.documentName = optionalText(body.documentName, 40) ?? null;
   if (body.unit !== undefined) result.unit = unit(body.unit);
   if (body.salePrice !== undefined) result.salePrice = decimalString(body.salePrice, 10, 4);
   const estimatedCost = nullableMoney(body.estimatedCost);

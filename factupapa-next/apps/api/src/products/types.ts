@@ -9,6 +9,8 @@ export interface ProductRecord {
   name: string;
   description: string | null;
   sku: string | null;
+  /** Nombre corto que sale en facturas y albaranes (PDF). Null: se usa la abreviatura automática. */
+  documentName: string | null;
   unit: ProductUnit;
   salePrice: string;
   estimatedCost: string | null;
@@ -29,6 +31,7 @@ export interface ProductCreate {
   name: string;
   description?: string | null;
   sku?: string | null;
+  documentName?: string | null;
   unit: ProductUnit;
   salePrice: string;
   estimatedCost?: string | null;

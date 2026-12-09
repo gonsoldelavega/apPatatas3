@@ -10,6 +10,7 @@ const projection = `id, contact_id "contactId", number, series, issue_date::text
   contact_address "contactAddress", issuer_legal_name "issuerLegalName", issuer_tax_id "issuerTaxId",
   issuer_address "issuerAddress", issued_at "issuedAt", cancelled_at "cancelledAt",
   created_at "createdAt", updated_at "updatedAt",
+  public.member_display_name(created_by_user_id) "createdByName",
   coalesce((select sum(pay.amount) from payments pay where pay.invoice_id=invoices.id),0)::text "paidTotal",
   case when abs(total-coalesce((select sum(pay.amount) from payments pay where pay.invoice_id=invoices.id),0))<=0.01
     then 0 else greatest(total-coalesce((select sum(pay.amount) from payments pay where pay.invoice_id=invoices.id),0),0) end::text "balanceDue",
@@ -19,7 +20,8 @@ const projection = `id, contact_id "contactId", number, series, issue_date::text
     when status='issued' and due_date<current_date then 'overdue'
     else 'unpaid'
   end "paymentStatus"`;
-const lineProjection = `id, product_id "productId", description, quantity, unit,
+const lineProjection = `id, product_id "productId", description,
+  (select p.document_name from products p where p.id = product_id) "documentName", quantity, unit,
   unit_price "unitPrice", tax_rate "taxRate", line_subtotal "lineSubtotal",
   line_tax "lineTax", line_total "lineTotal", position,
   delivery_date::text "deliveryDate",

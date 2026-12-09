@@ -249,3 +249,10 @@ Decisión del propietario (7 dic 2026): en la hoja del Registro maestro **escrib
 
 ### Una factura = una compra (sin doble lectura)
 Diagnóstico del 7 dic 2026: ~24 compras (~1.947 €) estaban dobles porque el OCR leía la **fecha como número de factura** (`25-07-26`) y el organizador la registraba además de la fila buena. Reglas ya aplicadas: (1) el organizador (`sanitizeInvoiceNumber_`) nunca acepta una fecha como número; (2) `isDuplicateInvoice_` añade una segunda red proveedor+fecha+total (sin número fiable basta mismo día e importe; con número fiable solo choca con filas antiguas sin número fiable); (3) la importación de la app (`syncPurchaseRegistry`) trata un número-fecha como dudoso (borrador) y no importa una compra del mismo proveedor, día e importe si una de las dos tiene fecha en vez de número. Las filas dobles ya importadas NO se borran solas: la limpieza es supervisada (informe fila a fila y OK del propietario) y el despliegue del Apps Script se hace por su flujo habitual.
+
+## Facturas y albaranes: nombre corto, sello y autoría
+
+- En el PDF de facturas y albaranes se usa `documentLabel()` (`apps/api/src/invoices/document-names.ts`): si el producto tiene `documentName` manda ese; si no, se abrevian panadera→PN, bastón→BS, brava→BR, gajos→GJ. La app sigue mostrando el nombre completo. No se oculta el formato/descripción del producto (trazabilidad y requisitos de factura).
+- Sello «PAGADO» en el PDF: factura con `paymentStatus='paid'`; albarán cuya factura asociada está cobrada entera (`DeliveryPdfData.paid`).
+- `createdByName` (factura/albarán) solo se muestra en la app, nunca en el PDF. Sale de `public.member_display_name()` (security definer, solo miembros de la empresa de la sesión) porque `users` tiene RLS.
+- Producción (`production_runs.contact_id`): cliente opcional por producción.

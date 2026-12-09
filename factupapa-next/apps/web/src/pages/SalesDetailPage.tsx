@@ -439,6 +439,11 @@ export function SalesDetailPage() {
         </Link>
       ) : null}
       <section className="detail-card">
+        {item?.createdByName && (
+          <p className="field-help">
+            <strong>Creado por:</strong> {item.createdByName}
+          </p>
+        )}
         {invoiceItem && (
           <div className="invoice-facts">
             <p>

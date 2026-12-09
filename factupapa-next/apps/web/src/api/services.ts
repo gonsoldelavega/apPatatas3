@@ -580,7 +580,7 @@ export const financeApi = {
   productionRuns: () => apiClient.request<ProductionRun[]>("/production-runs"),
   createProductionRun: (input: {
     inputProductId:string; outputProductId:string; occurredOn:string;
-    inputQuantity:string; outputQuantity:string; packageQuantity:string|null; notes:string|null;
+    inputQuantity:string; outputQuantity:string; packageQuantity:string|null; notes:string|null; contactId?:string|null;
   }) => apiClient.request<{id:string}>("/production-runs", {
     method:"POST", body:JSON.stringify(input),
   }),

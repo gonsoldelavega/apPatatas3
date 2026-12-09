@@ -22,6 +22,7 @@ const blank: Values = {
   name: "",
   description: "",
   sku: "",
+  documentName: "",
   unit: "kg",
   salePrice: "",
   estimatedCost: "",
@@ -66,6 +67,7 @@ export function ProductFormPage() {
         name: product.data.name,
         description: product.data.description ?? "",
         sku: product.data.sku ?? "",
+        documentName: product.data.documentName ?? "",
         unit: product.data.unit,
         salePrice: formatQuantity(product.data.salePrice),
         estimatedCost: product.data.estimatedCost
@@ -89,6 +91,7 @@ export function ProductFormPage() {
         name: values.name.trim(),
         description: values.description?.trim() || null,
         sku: values.sku?.trim() || null,
+        documentName: values.documentName?.trim() || null,
         unit: values.unit,
         salePrice: decimal(values.salePrice),
         estimatedCost: values.estimatedCost
@@ -159,6 +162,13 @@ export function ProductFormPage() {
             maxLength={64}
             error={errors.sku?.message}
             {...register("sku")}
+          />
+          <Field
+            label="Nombre corto en facturas y albaranes (opcional)"
+            hint="Solo en el PDF. En la app se ve el nombre completo. Vacío: abrevia panadera→PN, bastón→BS, brava→BR."
+            maxLength={40}
+            error={errors.documentName?.message}
+            {...register("documentName")}
           />
           <label className="field">
             <span className="field__label">Descripción (opcional)</span>

@@ -44,6 +44,7 @@ export const productSchema = z.object({
   name: z.string().trim().min(1, "El nombre es obligatorio").max(200),
   description: optionalText(4000),
   sku: optionalText(64),
+  documentName: optionalText(40),
   unit: z.enum(["kg", "g", "unit", "box", "custom"]),
   salePrice: decimal,
   estimatedCost: z.union([z.literal(""), decimal]),

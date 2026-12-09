@@ -83,6 +83,8 @@ export interface Product {
   name: string;
   description: string | null;
   sku: string | null;
+  /** Nombre corto para facturas y albaranes (PDF). Vacío: abreviatura automática. */
+  documentName?: string | null;
   unit: ProductUnit;
   salePrice: string;
   estimatedCost: string | null;
@@ -378,6 +380,7 @@ export interface SalesLine {
 }
 export interface DeliveryNote {
   id: string;
+  createdByName?: string | null;
   /** Factura en la que se incluyó (solo en el detalle de un albarán facturado). */
   invoice?: { id: string; series: string; number: number | null; status: "draft" | "issued" | "cancelled" } | null;
   contactId: string;
@@ -393,6 +396,7 @@ export interface DeliveryNote {
 }
 export interface Invoice {
   id: string;
+  createdByName?: string | null;
   contactId: string;
   number: number | null;
   series: string;
@@ -462,4 +466,6 @@ export interface ProductionRun {
   lossQuantity: string;
   packageQuantity: string | null;
   notes: string | null;
+  contactId?: string | null;
+  contactName?: string | null;
 }

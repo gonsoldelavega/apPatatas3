@@ -3,7 +3,7 @@ import { FridgeRow } from "../stock/FridgeRow";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDownRight, ArrowUpRight, Factory, PackageCheck, Plus, RefreshCw } from "lucide-react";
 import { useState } from "react";
-import { financeApi } from "../api/services";
+import { contactsApi, financeApi } from "../api/services";
 import { Button } from "../ui/Button";
 import { Field } from "../ui/Field";
 import { SelectField } from "../ui/SelectField";
@@ -23,10 +23,12 @@ export function StockPage() {
     [inputQuantity,setInputQuantity]=useState(""),
     [outputQuantity,setOutputQuantity]=useState(""),
     [packageQuantity,setPackageQuantity]=useState(""),
+    [productionContactId,setProductionContactId]=useState(""),
     [productId, setProductId] = useState(""),
     [targetQuantity, setTargetQuantity] = useState(""),
     [sacks, setSacks] = useState(""),
     [looseKg, setLooseKg] = useState("");
+  const customers=useQuery({queryKey:["contacts","customers-active"],queryFn:()=>contactsApi.list({type:"customer",isActive:true,pageSize:100}),enabled:productionOpen});
   const productionRuns=useQuery({queryKey:["production-runs"],queryFn:financeApi.productionRuns});
   const selectStockProduct = (value: string, scrollToForm = false) => {
     const item = q.data?.find((stockItem) => stockItem.productId === value),
@@ -71,9 +73,9 @@ export function StockPage() {
   const produce=useMutation({
     mutationFn:()=>financeApi.createProductionRun({
       inputProductId,outputProductId,occurredOn:todayLocal(),inputQuantity:inputQuantity.replace(",","."),outputQuantity:outputQuantity.replace(",","."),
-      packageQuantity:packageQuantity ? packageQuantity.replace(",",".") : null,notes:null,
+      packageQuantity:packageQuantity ? packageQuantity.replace(",",".") : null,notes:null,contactId:productionContactId||null,
     }),
-    onSuccess:async()=>{setProductionOpen(false);setInputQuantity("");setOutputQuantity("");setPackageQuantity("");
+    onSuccess:async()=>{setProductionOpen(false);setInputQuantity("");setOutputQuantity("");setPackageQuantity("");setProductionContactId("");
       await Promise.all([qc.invalidateQueries({queryKey:["stock"]}),qc.invalidateQueries({queryKey:["stock-movements"]}),qc.invalidateQueries({queryKey:["production-runs"]})]);}
   });
   return (
@@ -143,6 +145,9 @@ export function StockPage() {
             <Field label="Cantidad obtenida" inputMode="decimal" value={outputQuantity} onChange={(e)=>setOutputQuantity(e.target.value)} />
             <Field label="Envases preparados" inputMode="decimal" value={packageQuantity} onChange={(e)=>setPackageQuantity(e.target.value)} />
           </div>
+          <SelectField label="Para qué cliente (opcional)" value={productionContactId} onChange={(e)=>setProductionContactId(e.target.value)}>
+            <option value="">Stock general, sin cliente</option>{customers.data?.items.map((c)=><option key={c.id} value={c.id}>{c.tradeName||c.legalName}</option>)}
+          </SelectField>
           {inputQuantity && outputQuantity && <p className="production-summary">
             Merma registrada: <strong>{formatQuantity(String(Math.max(0,Number(inputQuantity.replace(",","."))-Number(outputQuantity.replace(",",".")))))} kg</strong>
           </p>}
@@ -296,7 +301,7 @@ export function StockPage() {
           <div className="section-heading"><div><p className="eyebrow">Elaboración</p><h2>Últimas producciones</h2></div></div>
           <div className="movement-list">{productionRuns.data.slice(0,10).map((run)=><article key={run.id}>
             <span className="movement-icon movement-icon--in"><Factory/></span>
-            <span><strong>{run.inputProductName} → {run.outputProductName}</strong><small>{run.occurredOn} · merma {formatQuantity(run.lossQuantity)}</small></span>
+            <span><strong>{run.inputProductName} → {run.outputProductName}</strong><small>{run.occurredOn} · merma {formatQuantity(run.lossQuantity)}{run.contactName ? ` · para ${run.contactName}` : ""}</small></span>
             <strong>{formatQuantity(run.outputQuantity)}</strong>
           </article>)}</div>
         </section>

@@ -1,3 +1,4 @@
+import { documentLabel } from "../invoices/document-names.js";
 import PDFDocument from "pdfkit";
 import {
   address,
@@ -5,6 +6,7 @@ import {
   decimal,
   documentNumber,
   drawBrand,
+  drawPaidStamp,
   issuerContactLine,
   money,
 } from "../invoices/pdf.js";
@@ -62,6 +64,7 @@ export async function createDeliveryNotePdf(
 
     const header = (label: string) => {
       drawBrand(doc);
+      if (data.paid) drawPaidStamp(doc);
       doc
         .moveTo(48, 105)
         .lineTo(547, 105)
@@ -148,8 +151,9 @@ export async function createDeliveryNotePdf(
       doc.fillColor("#111111").font("Helvetica");
       for (const line of note.lines) {
         const detail = options.bags ? bagDetail(line) : null;
+        const label = documentLabel(line.description, line.documentName);
         const descriptionHeight =
-          doc.fontSize(10).heightOfString(line.description, { width: cols.descW }) + (detail ? 12 : 0);
+          doc.fontSize(10).heightOfString(label, { width: cols.descW }) + (detail ? 12 : 0);
         if (y + Math.max(26, descriptionHeight + 4) > 700) {
           doc.addPage();
           header(copyLabel(copy));
@@ -166,7 +170,7 @@ export async function createDeliveryNotePdf(
             { width: cols.qtyW },
           )
           .font("Helvetica")
-          .text(line.description, cols.desc, y, { width: cols.descW });
+          .text(label, cols.desc, y, { width: cols.descW });
         if (detail)
           doc
             .fontSize(8.5)

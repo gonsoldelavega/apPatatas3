@@ -1,3 +1,4 @@
+import { documentLabel } from "./document-names.js";
 import { bagDetail } from "../sales/bags.js";
 import PDFDocument from "pdfkit";
 import { BRAND_LOGO_PNG_BASE64 } from "./brand-logo.js";
@@ -37,6 +38,21 @@ export const address = (value: Record<string, string>) => {
 /** Línea de contacto del emisor: «correo · web». Vacía si no hay ninguno. */
 export const issuerContactLine = (company: { email?: string | null; website?: string | null }): string =>
   [company.email, company.website].filter(Boolean).join(" · ");
+
+/** Sello «PAGADO» translúcido y girado, para facturas y albaranes ya cobrados. */
+export const drawPaidStamp = (doc: PDFKit.PDFDocument) => {
+  const green = "#1F7A3D";
+  doc.save();
+  doc.opacity(0.32).translate(300, 430).rotate(-18);
+  doc.lineWidth(5).strokeColor(green).roundedRect(-120, -34, 240, 68, 8).stroke();
+  doc.fillColor(green).font("Helvetica-Bold").fontSize(48).text("PAGADO", -120, -25, {
+    width: 240,
+    align: "center",
+    lineBreak: false,
+  });
+  doc.restore();
+  doc.fillColor("#000000").opacity(1);
+};
 
 let brandLogo: Buffer | undefined;
 
@@ -81,6 +97,7 @@ export async function createInvoicePdf(
     doc.on("error", reject);
     doc.on("end", () => resolve(Buffer.concat(chunks)));
     drawBrand(doc);
+    if (invoice.paymentStatus === "paid" && invoice.status === "issued") drawPaidStamp(doc);
     doc
       .moveTo(48, 105)
       .lineTo(547, 105)
@@ -166,10 +183,11 @@ export async function createInvoicePdf(
         y = 60;
       }
       const detail = options.bags ? bagDetail(line) : null;
-      const descriptionHeight = doc.heightOfString(line.description, { width: 158 }) + (detail ? 11 : 0);
+      const label = documentLabel(line.description, line.documentName);
+      const descriptionHeight = doc.heightOfString(label, { width: 158 }) + (detail ? 11 : 0);
       doc
         .fontSize(9)
-        .text(line.description, 56, y, { width: 158 })
+        .text(label, 56, y, { width: 158 })
         .text(line.deliveryDate ? date(line.deliveryDate) : "-", 224, y, {
           width: 58,
         })

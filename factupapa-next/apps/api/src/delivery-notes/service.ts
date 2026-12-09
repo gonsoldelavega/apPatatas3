@@ -362,7 +362,15 @@ export class DeliveryNoteService {
       ]);
       if (!customer.rows[0] || !issuer.rows[0])
         throw new HttpError("not_found", 404);
-      return { note, issuer: issuer.rows[0], customer: customer.rows[0] };
+      const paid = await client.query<{ paid: boolean } & QueryResultRow>(
+        `select exists(
+           select 1 from invoice_delivery_notes idn join invoices i on i.id=idn.invoice_id
+           where idn.delivery_note_id=$1 and i.status='issued' and i.total>0
+             and coalesce((select sum(pay.amount) from payments pay where pay.invoice_id=i.id),0)+0.01>=i.total
+         ) paid`,
+        [id],
+      );
+      return { note, paid: paid.rows[0]?.paid === true, issuer: issuer.rows[0], customer: customer.rows[0] };
     });
   }
   async issue(identity: SessionIdentity, id: string) {

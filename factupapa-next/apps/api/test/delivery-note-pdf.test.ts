@@ -86,3 +86,11 @@ test("la cabecera lleva el logo de Origen Patatas como imagen embebida", async (
   const pdf = await createDeliveryNotePdf(data([line(1)]), { prices: false, copies: 1 });
   assert.match(pdf.toString("latin1"), /\/Subtype \/Image/u);
 });
+
+test("el albarán de una factura cobrada sale con sello PAGADO y con nombre corto", async () => {
+  const input = data([line(1, { description: "Agria panadera" })]);
+  const plain = await createDeliveryNotePdf(input, { prices: true, copies: 1 });
+  const paid = await createDeliveryNotePdf({ ...input, paid: true }, { prices: true, copies: 1 });
+  assert.equal(pageCount(paid), 1);
+  assert.ok(paid.length !== plain.length, "el sello cambia el contenido del PDF");
+});

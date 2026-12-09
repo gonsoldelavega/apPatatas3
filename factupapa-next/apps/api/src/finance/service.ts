@@ -1728,20 +1728,22 @@ export class FinanceService {
       `select r.id,r.input_product_id "inputProductId",ip.name "inputProductName",
         r.output_product_id "outputProductId",op.name "outputProductName",r.occurred_on::text "occurredOn",
         r.input_quantity::text "inputQuantity",r.output_quantity::text "outputQuantity",
-        r.loss_quantity::text "lossQuantity",r.package_quantity::text "packageQuantity",r.notes
-       from production_runs r join products ip on ip.id=r.input_product_id join products op on op.id=r.output_product_id
+        r.loss_quantity::text "lossQuantity",r.package_quantity::text "packageQuantity",r.notes,
+        r.contact_id "contactId",ct.legal_name "contactName"
+       from production_runs r left join contacts ct on ct.id=r.contact_id join products ip on ip.id=r.input_product_id join products op on op.id=r.output_product_id
        order by r.occurred_on desc,r.id desc limit 100`)).rows);
   }
   async createProductionRun(i: SessionIdentity,x: import("./validation.js").ProductionRunInput) {
     return withTenantTransaction(this.pool,i,async(c)=>{
       const products=await c.query(`select id from products where id=any($1::uuid[]) and is_active`,[[x.inputProductId,x.outputProductId]]);
       if(products.rowCount!==2) throw new HttpError("not_found",404);
+      if(x.contactId && !(await c.query(`select 1 from contacts where id=$1`,[x.contactId])).rowCount) throw new HttpError("not_found",404);
       const current=(await c.query(`with ${stockCtes} select current_quantity from stock_rows where id=$1`,[x.inputProductId])).rows[0];
       if(!current || Number(current.current_quantity)<Number(x.inputQuantity)) throw new HttpError("conflict",409);
       const row=(await c.query(
-        `insert into production_runs(company_id,input_product_id,output_product_id,occurred_on,input_quantity,output_quantity,package_quantity,notes,created_by_user_id)
-         values($1,$2,$3,$4,$5,$6,$7,$8,$9) returning id`,
-        [i.companyId,x.inputProductId,x.outputProductId,x.occurredOn,x.inputQuantity,x.outputQuantity,x.packageQuantity,x.notes,i.userId])).rows[0];
+        `insert into production_runs(company_id,input_product_id,output_product_id,occurred_on,input_quantity,output_quantity,package_quantity,notes,created_by_user_id,contact_id)
+         values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) returning id`,
+        [i.companyId,x.inputProductId,x.outputProductId,x.occurredOn,x.inputQuantity,x.outputQuantity,x.packageQuantity,x.notes,i.userId,x.contactId])).rows[0];
       await recordAudit(c,{companyId:i.companyId,actorUserId:i.userId,entityType:"production_run",entityId:row.id,
         action:"production_run.created",after:x});
       return row;
