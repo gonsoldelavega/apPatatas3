@@ -172,6 +172,13 @@ jobs:
         shell: bash
         run: bash factupapa-next/scripts/report-ledger-dups.sh "${GITHUB_WORKSPACE}"
 
+      - name: Dedupe manual ledger incomes
+        if: >-
+          github.event_name == 'push' &&
+          contains(github.event.head_commit.message, '[dedupe-ledger-apply]')
+        shell: bash
+        run: bash factupapa-next/scripts/dedupe-ledger-manual.sh "${GITHUB_WORKSPACE}"
+
       - name: Set up Node.js
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
