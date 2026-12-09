@@ -4,6 +4,7 @@ import { recordAudit } from "../database/audit.js";
 import { withTenantTransaction } from "../database/client.js";
 import { HttpError } from "../http/errors.js";
 import { lineAmounts, sumAmounts } from "../sales/money.js";
+import { ledgerNumber } from "../sales/ledger-number.js";
 import { DeliveryNoteRepository } from "./repository.js";
 import type {
   DeliveryCreate,
@@ -420,7 +421,7 @@ export class DeliveryNoteService {
             `select coalesce(nullif(trade_name,''),legal_name) name from contacts where id=$1`,
             [before.contactId],
           );
-          const label = `${before.series}-${before.number}`;
+          const label = ledgerNumber(before.series, before.number);
           await client.query(
             `insert into shared_ledger_entries(company_id,entry_date,kind,side,amount,concept,notes,created_by_user_id,created_by_name,source_delivery_note_id)
              values($1,current_date,'income',$2,$3::numeric,$4,$5,$6,$7,$8)`,

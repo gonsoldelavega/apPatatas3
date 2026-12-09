@@ -1,3 +1,4 @@
+import { ledgerNumber } from "../sales/ledger-number.js";
 import type { Pool, QueryResultRow } from "pg";
 import type { SessionIdentity } from "../auth/repository.js";
 import { recordAudit } from "../database/audit.js";
@@ -82,13 +83,13 @@ export class AccountsService {
     const creditLeft = Math.max(0, credit - alreadyApplied);
     const entryAmount = Math.round((Number(payment.amount) - Math.min(creditLeft, Number(payment.amount))) * 100) / 100;
     if (entryAmount <= 0) return;
-    const invoice = (await c.query<{ label: string; customer: string }>(
-      `select series||'-'||number label,contact_legal_name customer from invoices where id=$1`, [invoiceId])).rows[0];
+    const invoice = (await c.query<{ series: string; number: number; customer: string }>(
+      `select series,number,contact_legal_name customer from invoices where id=$1`, [invoiceId])).rows[0];
     await c.query(
       `insert into shared_ledger_entries(company_id,entry_date,kind,side,amount,concept,notes,created_by_user_id,created_by_name,source_payment_id)
        values($1,current_date,'income',$2,$3::numeric,$4,$5,$6,$7,$8)`,
       [i.companyId, side, entryAmount.toFixed(2),
-        `Factura ${invoice?.label ?? ""} · ${invoice?.customer ?? "cliente"}`.slice(0, 200),
+        `Factura ${invoice ? ledgerNumber(invoice.series, invoice.number) : ""} · ${invoice?.customer ?? "cliente"}`.slice(0, 200),
         "Anotado automáticamente al registrar el cobro de la factura.",
         i.userId, (i.displayName?.trim() || i.email.split("@")[0] || "Usuario").slice(0, 120), payment.id]);
   }
