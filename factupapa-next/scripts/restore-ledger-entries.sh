@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Restaura dos apuntes de Cuentas retirados por error (borrado suave -> deleted_at = null). Se lanza con [restore-ledger-two].
+# Restaura los dos ingresos de Royal (64 y 160 EUR) que el usuario pide recuperar (borrado suave -> deleted_at = null). Se lanza con [restore-ledger-two].
 set -Eu
 repository="${1:-${GITHUB_WORKSPACE:-}}"
 environment_file="${HOME}/staging/repo/factupapa-next/infrastructure/.env"
@@ -15,7 +15,8 @@ cd "${repository}/factupapa-next/infrastructure"
 docker compose exec -T -e PGPASSWORD="${POSTGRES_PASSWORD}" postgres \
   psql --no-psqlrc -At -v ON_ERROR_STOP=1 -U "${POSTGRES_USER}" -d "${POSTGRES_DB}" <<'SQL'
 update shared_ledger_entries set deleted_at=null, deleted_by_name=null
-where id in ('7f85448b-e90c-4f39-986d-7ab0a6587e72','a756dda5-aa33-406f-bd39-693a8b60f14e');
+where id in ('16a26795-aa46-43a5-aaef-471c77e6ab1d','d5c3bb6f-cc3f-4bf1-990e-5df9740d04a5');
 select 'vivos: '||id||' | '||amount||' | '||concept from shared_ledger_entries
-where id in ('7f85448b-e90c-4f39-986d-7ab0a6587e72','a756dda5-aa33-406f-bd39-693a8b60f14e') and deleted_at is null;
+where id in ('16a26795-aa46-43a5-aaef-471c77e6ab1d','d5c3bb6f-cc3f-4bf1-990e-5df9740d04a5') and deleted_at is null;
+select 'TOTAL '||kind||' | '||side||' | '||sum(amount) from shared_ledger_entries where deleted_at is null group by kind,side order by kind,side;
 SQL
