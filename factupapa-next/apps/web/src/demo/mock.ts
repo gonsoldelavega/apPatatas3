@@ -144,6 +144,13 @@ function route(path: string, method: string, params: URLSearchParams, body: stri
   if (path.startsWith("/purchase-documents/")) return new Response(invoiceSvg, { status: 200, headers: { "Content-Type": "image/svg+xml" } });
   if (path === "/recurring-expenses") return json(recurring);
   if (path === "/stats/live") return json(demoStats());
+  if (path === "/stats/explore") {
+    const sales = Array.from({ length: 40 }, (_, n) => {
+      const d = new Date(Date.UTC(2026, 10, 1 + n)).toISOString().slice(0, 10);
+      return { date: d, clientId: n % 2 ? "demo-a" : "demo-b", client: n % 2 ? "Bar Demo" : "Restaurante Demo", productKey: "demo-p", product: "Patata 2,5 kg", unit: "kg", qty: 20 + (n % 5) * 5, base: 30 + (n % 5) * 7, cost: 0.7 };
+    });
+    return json({ from: "2026-11-01", to: "2026-12-10", sales, orders: [], purchases: [{ date: "2026-12-02", supplier: "Proveedor demo", base: 420 }] });
+  }
   if (path.match(/^\/finance\/customers\/[^/]+\/insights$/)) return json(demoCustomerInsights());
   if (path === "/stock/potato")
     return json({

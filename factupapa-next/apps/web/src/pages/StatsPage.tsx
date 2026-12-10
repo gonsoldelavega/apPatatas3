@@ -12,10 +12,10 @@ import {
   reachedPct,
   shortDay,
   sumUpTo,
-  todayLabel,
   type Comparison,
   type Metric,
 } from "../stats/stats-helpers";
+import { StatsExplorer } from "../stats/StatsExplorer";
 import { EmptyState } from "../ui/EmptyState";
 import { LoadingScreen } from "../ui/LoadingScreen";
 import "../stats/stats.css";
@@ -40,7 +40,7 @@ function Trend({ comparison }: { comparison: Comparison }) {
   );
 }
 
-export function StatsPage() {
+function WeekView() {
   const stats = useQuery({ queryKey: ["stats-live"], queryFn: statsApi.live, refetchInterval: 120_000 });
   const [metric, setMetric] = useState<Metric>("sales");
   const [cumulativeMode, setCumulativeMode] = useState(true);
@@ -55,7 +55,7 @@ export function StatsPage() {
       </div>
     );
 
-  const { days, dayIndex, today, products } = stats.data;
+  const { days, dayIndex, products } = stats.data;
   const [lastWeek, thisWeek] = days;
   const dayName = WEEKDAYS_LONG[dayIndex];
   const hasData = days.flat().some((day) => day.orders > 0 || day.salesBase > 0);
@@ -95,16 +95,7 @@ export function StatsPage() {
     .sort((a, b) => b.now + b.before - (a.now + a.before));
 
   return (
-    <div className="page stats-page">
-      <header className="page-heading">
-        <h1>
-          <BarChart3 aria-hidden="true" /> Estadísticas
-        </h1>
-        <p>
-          Hoy es <b>{todayLabel(today, dayIndex)}</b>. Así va esta semana, en directo, frente a la semana pasada. Cifras sin IVA en
-          los albaranes; el margen es una estimación con el coste de compra.
-        </p>
-      </header>
+    <div className="stats-week">
 
       {!hasData ? (
         <EmptyState title="Todavía no hay datos" description="Aparecerán en cuanto haya pedidos y albaranes o facturas emitidas." />
@@ -232,6 +223,28 @@ export function StatsPage() {
           </section>
         </>
       )}
+    </div>
+  );
+}
+
+export function StatsPage() {
+  const [view, setView] = useState<"explore" | "week">("explore");
+  return (
+    <div className="page stats-page">
+      <header className="page-heading">
+        <h1>
+          <BarChart3 aria-hidden="true" /> Estadísticas
+        </h1>
+      </header>
+      <div className="stats-tabs" role="group" aria-label="Vista">
+        <button type="button" aria-pressed={view === "explore"} onClick={() => setView("explore")}>
+          Explorar
+        </button>
+        <button type="button" aria-pressed={view === "week"} onClick={() => setView("week")}>
+          Semana en directo
+        </button>
+      </div>
+      {view === "explore" ? <StatsExplorer /> : <WeekView />}
     </div>
   );
 }

@@ -125,6 +125,22 @@ test("estadísticas en directo: esta semana día a día frente a la anterior, co
   assert.equal(product.days[1][0]!.qty, 50);
 });
 
+test("explorador de estadísticas: datos por día con cliente y producto, pedidos y compras", async () => {
+  const data = await finance.exploreStats(owner);
+  assert.equal(data.to, today);
+  assert.ok(data.from < today);
+  const tuesday = data.sales.find((row) => row.date === addDays(previousMonday, 1));
+  assert.ok(tuesday);
+  assert.equal(tuesday.client, "Bar Estadistica");
+  assert.equal(tuesday.product, "Agria panadera");
+  assert.equal(tuesday.unit, "kg");
+  assert.equal(tuesday.qty, 100);
+  assert.equal(tuesday.base, 150);
+  assert.equal(tuesday.cost, 0.6);
+  assert.ok(data.orders.some((row) => row.date === today && row.orders === 1 && row.client === "Bar Estadistica"));
+  assert.ok(data.purchases.every((row) => typeof row.base === "number" && row.supplier.length > 0));
+});
+
 test("el resumen de Inicio suma facturas (con IVA) y albaranes (sin IVA) y resta compras y gastos fijos", async () => {
   const summary = (await finance.summary(owner, { from: previousMonday, to: today })) as Record<string, string>;
   // Albaranes emitidos sin facturar: 100 kg x 1,50 + 50 kg x 1,60 = 230, SIN IVA (el IVA solo llega si pasan a factura).

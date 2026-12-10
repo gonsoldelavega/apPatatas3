@@ -659,6 +659,7 @@ export const FRIDGE_LOCATIONS: ReadonlyArray<{ value: FridgeLocation; label: str
 /** Estadísticas en directo: esta semana frente a la anterior, día a día. */
 export const statsApi = {
   live: () => apiClient.request<LiveStats>("/stats/live"),
+  explore: () => apiClient.request<import("../stats/explore").ExploreData>("/stats/explore"),
   customer: (contactId: string) => apiClient.request<CustomerInsights>(`/finance/customers/${contactId}/insights`),
 };
 
