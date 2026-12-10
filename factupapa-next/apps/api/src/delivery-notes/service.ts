@@ -416,7 +416,16 @@ export class DeliveryNoteService {
           [identity.companyId, id, before.subtotal, identity.userId, side],
         );
         // Solo la primera vez: anota el ingreso en Cuentas para el núcleo que cobró.
-        if (inserted.rowCount && Number(before.subtotal) > 0) {
+        // Si ya hay un ingreso igual apuntado a mano en Cuentas (mismo importe, fecha cercana, sin enlazar), no se duplica.
+        const alreadyThere = inserted.rowCount
+          ? await client.query(
+              `select 1 from shared_ledger_entries
+               where kind='income' and deleted_at is null and source_delivery_note_id is null and source_payment_id is null
+                 and abs(amount-$1::numeric)<0.005 and entry_date between $2::date-10 and $2::date+10 limit 1`,
+              [before.subtotal, before.issueDate],
+            )
+          : null;
+        if (inserted.rowCount && !alreadyThere?.rowCount && Number(before.subtotal) > 0) {
           const customer = await client.query<{ name: string } & QueryResultRow>(
             `select coalesce(nullif(trade_name,''),legal_name) name from contacts where id=$1`,
             [before.contactId],

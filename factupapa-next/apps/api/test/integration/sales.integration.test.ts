@@ -1541,3 +1541,19 @@ test("el cobro de una factura se anota en Cuentas y no repite lo ya cobrado en s
     Number((await client.query(`select count(*)::int n from shared_ledger_entries where source_payment_id=$1 and deleted_at is null`, [payment.id])).rows[0]!.n));
   assert.equal(left, 0);
 });
+
+test("marcar un albarán como cobrado no duplica un ingreso que ya está apuntado a mano en Cuentas", async () => {
+  const note = await createIssuedNote("ALB_SINDUP");
+  const full = await delivery.get(identity, note.id);
+  await withTenantTransaction<void>(api.pool, identity, async (client) => {
+    await client.query(
+      `insert into shared_ledger_entries(company_id,entry_date,kind,side,amount,concept,created_by_user_id,created_by_name)
+       values($1,$2::date,'income','side_b',$3::numeric,'Pedido a mano',$4,'Gemma')`,
+      [identity.companyId, full.issueDate, full.subtotal, identity.userId],
+    );
+  });
+  await delivery.setPaid(identity, note.id, { paid: true, side: "side_a" });
+  const rows = await withTenantTransaction<number>(api.pool, identity, async (client) =>
+    Number((await client.query(`select count(*)::int n from shared_ledger_entries where deleted_at is null and abs(amount-$1::numeric)<0.005 and entry_date=$2::date`, [full.subtotal, full.issueDate])).rows[0]!.n));
+  assert.equal(rows, 1, "solo queda el apunte manual");
+});

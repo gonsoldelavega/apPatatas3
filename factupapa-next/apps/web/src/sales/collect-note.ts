@@ -9,7 +9,7 @@ export class CollectCancelled extends Error {}
 /** Pregunta qué núcleo ha cobrado (para anotar el ingreso en Cuentas). null si se cancela. */
 export async function askCollectorSide(what: string): Promise<"side_a" | "side_b" | null> {
   const summary = await ledgerApi.summary();
-  const side = await askChoice(`¿Quién ha cobrado ${what}? Se anotará el ingreso en Cuentas.`, [
+  const side = await askChoice(`¿Quién ha cobrado ${what}? Se anotará el ingreso en Cuentas (si ya lo apuntaste a mano, no se repite).`, [
     { value: "side_a", label: summary.sideNames.side_a },
     { value: "side_b", label: summary.sideNames.side_b },
   ]);
