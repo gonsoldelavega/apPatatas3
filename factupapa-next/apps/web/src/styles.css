@@ -3992,3 +3992,54 @@ h3,
   font-size: 26px;
 }
 .entity-card, .detail-card { position: relative; }
+
+/* Albaranes: botón de cobro compacto (cabe junto a Facturar, WhatsApp, imprimir y más) */
+.invoice-card-actions .note-pay-toggle {
+  color: #174d8e;
+  background: #e4effd;
+  border-color: #c4dbf8;
+}
+.invoice-card-actions .note-pay-toggle--paid {
+  color: #1f6b3a;
+  background: #e3f4e8;
+  border-color: #b8e0c3;
+}
+.note-select span {
+  font-size: 0.85rem;
+}
+@media (max-width: 380px) {
+  .sales-list .invoice-card-actions {
+    gap: 5px;
+  }
+  .sales-list .invoice-card-actions button,
+  .sales-list .invoice-card-actions a {
+    width: 34px;
+    height: 34px;
+  }
+  .note-select {
+    padding: 0 4px;
+    gap: 6px;
+  }
+}
+.note-filter-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border: 1px solid #c4dbf8;
+  border-radius: 12px;
+  background: #eef5fe;
+  color: #174d8e;
+  font-size: 0.9rem;
+}
+.note-filter-bar button {
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid #c4dbf8;
+  border-radius: 10px;
+  background: #fff;
+  color: #174d8e;
+  font-weight: 700;
+}

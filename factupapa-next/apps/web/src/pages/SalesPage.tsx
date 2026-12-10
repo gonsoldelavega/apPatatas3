@@ -4,6 +4,7 @@ import {
   ChevronRight,
   Ellipsis,
   Banknote,
+  BadgeCheck,
   FileText,
   MessageCircle,
   Plus,
@@ -37,7 +38,7 @@ import { currentPeriod, periodRange } from "../utils/period";
 import { useToast } from "../ui/ToastProvider";
 import { PaymentReminderButton } from "../invoices/PaymentReminderButton";
 import { PaidStamp } from "../ui/PaidStamp";
-import { askCollectorSide, collectDeliveryNote, CollectCancelled } from "../sales/collect-note";
+import { askCollectorSide, collectDeliveryNote, uncollectDeliveryNote, CollectCancelled } from "../sales/collect-note";
 
 const statuses: Record<string, string> = {
   draft: "Borrador",
@@ -147,8 +148,10 @@ export function SalesPage() {
     onError: (_error, variables) => variables.printTarget?.close(),
   });
   const noteCollect = useMutation({
-    mutationFn: (note: DeliveryNote) =>
-      collectDeliveryNote(note.id, `el albarán ${formatDocumentNumber(note.series, note.number)}`, queryClient),
+    mutationFn: (note: DeliveryNote) => {
+      const label = `el albarán ${formatDocumentNumber(note.series, note.number)}`;
+      return note.paidAt ? uncollectDeliveryNote(note.id, label, queryClient) : collectDeliveryNote(note.id, label, queryClient);
+    },
   });
   const preferences = useQuery({
     queryKey: ["sales-preferences"],
@@ -258,7 +261,9 @@ export function SalesPage() {
   });
 
   const activeQuery = tab === "delivery" ? notes : invoices;
-  const items = activeQuery.data?.items;
+  const items = tab === "delivery" && selectionClient
+    ? notes.data?.items.filter((note) => note.contactId === selectionClient)
+    : activeQuery.data?.items;
   const visibleTotal = (items ?? []).reduce(
     (total, item) =>
       total + Number(tab === "delivery" ? (item as DeliveryNote).subtotal : item.total),
@@ -448,6 +453,13 @@ export function SalesPage() {
         />
       )}
 
+      {tab === "delivery" && selectionClient && (
+        <p className="note-filter-bar" role="status">
+          <span>Solo albaranes de <strong>{contactName(selectionClient)}</strong></span>
+          <button type="button" onClick={() => setSelected([])}>Ver todos</button>
+        </p>
+      )}
+
       <div className="card-list sales-list" aria-busy={activeQuery.isLoading}>
         {items?.map((item) => {
           const invoice = tab === "invoice" ? (item as Invoice) : undefined;
@@ -515,17 +527,17 @@ export function SalesPage() {
                       <span>Facturar</span>
                     </label>
                   )}
-                  {selectable && !note.paidAt && (
+                  {selectable && (
                     <button
                       type="button"
-                      className="invoice-card-actions__pay"
-                      aria-label="Marcar albarán como cobrado"
-                      title="Marcar cobrado"
+                      className={`note-pay-toggle${note.paidAt ? " note-pay-toggle--paid" : ""}`}
+                      aria-label={note.paidAt ? "Quitar el cobro del albarán" : "Marcar albarán como cobrado"}
+                      aria-pressed={Boolean(note.paidAt)}
+                      title={note.paidAt ? "Cobrado · tocar para quitar" : "Marcar cobrado"}
                       disabled={noteBusy || noteCollect.isPending}
                       onClick={() => noteCollect.mutate(note)}
                     >
-                      <Banknote aria-hidden="true" />
-                      <span>Cobrado</span>
+                      {note.paidAt ? <BadgeCheck aria-hidden="true" /> : <Banknote aria-hidden="true" />}
                     </button>
                   )}
                   {printable && (
