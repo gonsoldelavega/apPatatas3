@@ -273,6 +273,33 @@ const GONSOL_SUPPLIERS = [
 ];
 
 function processPurchaseInvoicesDaily() {
+  const startedAt = new Date();
+  const log = { inicio: startedAt.toISOString(), carpetas: [], resultados: [], error: '' };
+  try {
+    const results = processPurchaseInvoicesDailyCore_(log);
+    log.resultados = (results || []).map(function(r) { return r.status + ': ' + r.fileName + (r.reason ? ' (' + r.reason + ')' : ''); });
+    return results;
+  } catch (error) {
+    log.error = String(error && error.stack ? error.stack : error).slice(0, 500);
+    throw error;
+  } finally {
+    writeAgentLog_(log);
+  }
+}
+
+/** Deja una fila por pasada en la pestana AGENTE_LOG para poder ver que hizo el agente (solo escribe esa pestana). */
+function writeAgentLog_(log) {
+  try {
+    const book = SpreadsheetApp.openById(GONSOL_CONFIG.masterSpreadsheetId);
+    const sheet = book.getSheetByName('AGENTE_LOG') || book.insertSheet('AGENTE_LOG');
+    if (sheet.getLastRow() === 0) sheet.appendRow(['Inicio', 'Carpetas leidas', 'Resultados', 'Error']);
+    sheet.appendRow([log.inicio, log.carpetas.join(' | '), log.resultados.join(' || ').slice(0, 4000), log.error]);
+  } catch (error) {
+    console.error('No se pudo escribir AGENTE_LOG: ' + error);
+  }
+}
+
+function processPurchaseInvoicesDailyCore_(log) {
   // Primero trae las facturas nuevas que hayan llegado por email (GAYCA);
   // despues se procesan junto con las escaneadas, por el mismo flujo.
   try {
@@ -308,11 +335,14 @@ function processPurchaseInvoicesDaily() {
   [inputFolder].concat((GONSOL_CONFIG.extraInputFolderIds || []).map(function(id) {
     try { return DriveApp.getFolderById(id); } catch (error) {
       console.error('Bandeja extra no accesible ' + id + ': ' + error);
+      log.carpetas.push('NO ACCESIBLE ' + id + ': ' + String(error).slice(0, 120));
       return null;
     }
   }).filter(Boolean)).forEach(function(folder) {
     const iterator = folder.getFiles();
-    while (iterator.hasNext() && pending.length < GONSOL_CONFIG.maxFilesPerRun * 3) pending.push(iterator.next());
+    let seen = 0;
+    while (iterator.hasNext() && pending.length < GONSOL_CONFIG.maxFilesPerRun * 3) { pending.push(iterator.next()); seen++; }
+    log.carpetas.push(folder.getName() + ': ' + seen + ' archivos');
   });
 
   for (let index = 0; index < pending.length && processed < GONSOL_CONFIG.maxFilesPerRun; index++) {
