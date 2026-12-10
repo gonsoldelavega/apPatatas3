@@ -41,8 +41,7 @@ test("GAYCA sigue leyendose igual", () => {
 
 test("una devolucion o un proveedor desconocido no se dan por buenos", () => {
   const credit = read("FACTURA DE DEVOLUCIÓN FD0018-003-14-03/0000163\nOriginal\nOBRAMAT\nBRICOLAJE BRICOMAN, S.L.U. C.I.F. B-84406289\n11 Noviembre 2026\n9.36\n1.97\n-11.33", "x.pdf");
-  assert.equal(credit.isCredit, true);
-  assert.equal(credit.supplierKnown, false);
+  assert.equal(credit.isCredit, true, "una devolucion siempre se deja para revisar, aunque el proveedor sea conocido");
   const unknown = read("TALLERES PEPE S.L.\nFactura 123\nFecha 01/11/2026\nBase 100,00 IVA 21% 21,00 Total 121,00", "x.pdf");
   assert.equal(unknown.supplierKnown, false);
   assert.equal(unknown.nif, "", "una fecha no es un NIF");
@@ -80,4 +79,12 @@ test("duplicados: misma factura con numero real y con fecha-como-numero", () => 
   // otro dia o importe: no
   assert.ok(!api.isDuplicateInvoice_(idx2, "J. EXPÓSITO", "", "2026-07-26", 29.12));
   assert.ok(!api.isDuplicateInvoice_(idx2, "J. EXPÓSITO", "", "2026-07-25", 30));
+});
+
+test("Obramat es proveedor conocido y Salcedo se paga con tarjeta; la factura subida se da por pagada", () => {
+  const obramat = read("FACTURA F0018-003-07-07/0003042 Original 30 Noviembre 2026 OBRAMAT ALMERIA IRENE GONZALEZ PATA RED 2 3.83 21% 4.63 9.26 PAGOS REALIZADOS 30/11/2026 Tarjeta Bancaria BB 9.26 TASA 21% TOTAL BI 7.65 TOTAL IVA 1.61 TOTAL 9.26 EUR BRICOLAJE BRICOMAN, S.L.U. C.I.F. B-84406289", "scan.pdf");
+  assert.deepEqual([obramat.supplierKnown, obramat.provider, obramat.nif, obramat.invoiceNumber, obramat.category, obramat.base, obramat.ivaAmount, obramat.total, obramat.status, obramat.paymentMethod],
+    [true, "BRICOLAJE BRICOMAN, S.L.U. (OBRAMAT)", "B84406289", "F0018-003-07-07/0003042", "Material auxiliar", 7.65, 1.61, 9.26, "pagado", "Tarjeta"]);
+  const salcedo = read("PATATAS SALCEDO, S.L. CAMINO DE LA GOLETA 63 C.I.F.: B04368288 FACTURA 02/067431 FECHA 09-12-2026 PATATAS 15K 360,00 0,6700 241,20 BASE 231,92 IVA 4,00 9,28 TOTAL 241,20", "scan.pdf");
+  assert.deepEqual([salcedo.invoiceNumber, salcedo.total, salcedo.status, salcedo.paymentMethod], ["02/067431", 241.2, "pagado", "Tarjeta"]);
 });

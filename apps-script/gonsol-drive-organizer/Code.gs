@@ -241,6 +241,7 @@ const GONSOL_SUPPLIERS = [
     defaultConcept: 'PATATAS AGRIA',
     defaultCategory: 'Materia prima',
     defaultIva: 4,
+    defaultPaymentMethod: 'Tarjeta',
     detect: function(upper, upperFileName) {
       return /PATATAS\s+SALCEDO|SALCEDO,?\s*S\.?\s*L|CAMINO\s+DE\s+LA\s+GOLETA/.test(upper)
         || /B04368288/.test(upper.replace(/[^A-Z0-9]/g, ''))
@@ -252,6 +253,25 @@ const GONSOL_SUPPLIERS = [
       if (near) return near[1];
       var loose = upper.match(/\b(0\d\/\d{6})\b/);
       return loose ? loose[1] : '';
+    }
+  },
+  {
+    key: 'OBRAMAT',
+    name: 'BRICOLAJE BRICOMAN, S.L.U. (OBRAMAT)',
+    nif: 'B84406289',
+    defaultConcept: 'MATERIAL Y FONTANERIA',
+    defaultCategory: 'Material auxiliar',
+    fixedCategory: true,
+    defaultIva: 21,
+    detect: function(upper, upperFileName) {
+      return /OBRAMAT|BRICOMAN/.test(upper)
+        || /B84406289/.test(upper.replace(/[^A-Z0-9]/g, ''))
+        || /OBRAMAT|BRICOMAN/.test(upperFileName);
+    },
+    invoiceNumber: function(text, upper) {
+      // Ej: F0018-003-07-07/0003042 (las devoluciones empiezan por FD y se tratan aparte).
+      var match = upper.match(/\bF\d{4}-\d{3}-\d{2}-\d{2}\/\d{7}\b/);
+      return match ? match[0] : '';
     }
   },
   {
@@ -618,7 +638,7 @@ function extractPurchaseInvoiceData_(text, originalFileName) {
   if ((!concept || concept === 'Compra') && profile && profile.defaultConcept) {
     concept = profile.defaultConcept;
   }
-  let category = classifyPurchaseCategory_(upper);
+  let category = (profile && profile.fixedCategory) ? profile.defaultCategory : classifyPurchaseCategory_(upper);
   if (!category && profile && profile.defaultCategory) {
     category = profile.defaultCategory;
   }
@@ -663,7 +683,7 @@ function extractPurchaseInvoiceData_(text, originalFileName) {
     ivaAmount: tax.ivaAmount || '',
     total: total || '',
     status: GONSOL_CONFIG.paidStatus,
-    paymentMethod: '',
+    paymentMethod: detectPaymentMethod_(upper, profile),
     month: month,
     quarter: quarter,
     year: year,
@@ -675,6 +695,14 @@ function extractPurchaseInvoiceData_(text, originalFileName) {
     amountsCoherent: !!solved,
     validNif: !!(nif && validNif_(nif))
   };
+}
+
+/** Metodo de pago: el que dice la factura; si no, el habitual del proveedor. Una factura subida ya esta pagada. */
+function detectPaymentMethod_(upper, profile) {
+  if (/TARJETA|VISA|MASTERCARD/.test(upper)) return 'Tarjeta';
+  if (/EFECTIVO|CONTADO/.test(upper)) return 'Efectivo';
+  if (/TRANSFERENCIA/.test(upper)) return 'Transferencia';
+  return (profile && profile.defaultPaymentMethod) || '';
 }
 
 function detectSupplier_(upper, fileName) {
