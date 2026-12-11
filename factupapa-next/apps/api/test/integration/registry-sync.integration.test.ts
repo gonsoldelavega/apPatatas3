@@ -261,3 +261,35 @@ test("la misma factura leída dos veces (una con la fecha como número) cuenta u
     globalThis.fetch = (async () => new Response(registry, { status: 200, headers: { "content-type": "text/csv" } })) as typeof fetch;
   }
 });
+
+test("los resultados de la gestoría del Registro (filas IMPUESTO) llenan Gestoría sin pisar lo ya presentado", async () => {
+  const taxRegistry = [
+    header,
+    line({ 0: "20/10/2026", 2: "IMPUESTO", 3: "Modelo 130", 4: "130-2026-3T", 5: "AEAT (Modelo 130 3T2026)", 9: "", 12: "889,77", 13: "resultado gestoria", 21: "Resultado comunicado por la gestoria: a ingresar" }),
+    line({ 0: "20/10/2026", 2: "IMPUESTO", 3: "Modelo 303", 4: "303-2026-3T", 5: "AEAT (Modelo 303 3T2026)", 12: "0", 13: "resultado gestoria" }),
+    line({ 0: "19/07/2026", 2: "IMPUESTO", 3: "Modelo 130", 4: "130-2026-2T", 5: "AEAT (Modelo 130 2T2026)", 12: "428,49" }),
+    line({ 0: "01/01/2026", 2: "IMPUESTO", 4: "no-valido", 12: "5" }),
+  ].join("\n");
+  await withTenantTransaction(api.pool, owner, async (client) => {
+    await client.query(
+      `insert into tax_settlements(company_id,tax_model,year,quarter,estimated_amount,filed_amount,status,created_by_user_id) values($1,'130',2026,2,428.49,428.08,'filed',$2)`,
+      [owner.companyId, owner.userId],
+    );
+  });
+  globalThis.fetch = (async () => new Response(taxRegistry, { status: 200, headers: { "content-type": "text/csv" } })) as typeof fetch;
+  try {
+    const first = await finance.syncPurchaseRegistry(owner);
+    assert.equal(first.taxSettlements, 2, "3T del 130 y del 303; el 2T ya presentado no se toca");
+    const rows = await withTenantTransaction(api.pool, owner, async (client) =>
+      (await client.query("select tax_model m,quarter q,estimated_amount::float8 est,filed_amount::float8 filed from tax_settlements order by tax_model,quarter")).rows);
+    assert.deepEqual(rows, [
+      { m: "130", q: 2, est: 428.49, filed: 428.08 },
+      { m: "130", q: 3, est: 889.77, filed: null },
+      { m: "303", q: 3, est: 0, filed: null },
+    ]);
+    const second = await finance.syncPurchaseRegistry(owner);
+    assert.equal(second.taxSettlements, 0, "repetir no cambia nada");
+  } finally {
+    globalThis.fetch = (async () => new Response(registry, { status: 200, headers: { "content-type": "text/csv" } })) as typeof fetch;
+  }
+});

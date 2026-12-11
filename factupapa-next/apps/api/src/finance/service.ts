@@ -144,6 +144,8 @@ export interface RegistrySyncResult {
   paid: number;
   /** Filas del Registro a las que les falta fecha, base, IVA o total: no se pueden importar hasta corregirlas. */
   incomplete: Array<{ invoice: string | null; supplier: string }>;
+  /** Resultados de la gestoría (modelos 130/303) guardados o actualizados en Gestoría. */
+  taxSettlements?: number;
 }
 
 const normalizedTaxId = (value: unknown) =>
@@ -499,7 +501,23 @@ export class FinanceService {
         });
         imported += 1;
       }
-      return { fetched: purchases.length, imported, skipped, drafts, paid, incomplete };
+      // Resultados de la gestoría (agente de correo): filas «IMPUESTO» con número «130-2026-3T».
+      let taxSettlements = 0;
+      for (const row of rows) {
+        if (registryText(row[2]).toUpperCase() !== "IMPUESTO") continue;
+        const match = /^(130|303)-(20\d{2})-([1-4])T$/.exec(registryText(row[4]));
+        const amount = registryMoney(row[12]);
+        if (!match || amount === null) continue;
+        const saved = await client.query(
+          `insert into tax_settlements(company_id,tax_model,year,quarter,estimated_amount,status,notes,created_by_user_id)
+           values($1,$2,$3,$4,$5,'estimated',$6,$7)
+           on conflict(company_id,tax_model,year,quarter) do update set estimated_amount=excluded.estimated_amount
+           where tax_settlements.filed_amount is null and tax_settlements.estimated_amount is distinct from excluded.estimated_amount`,
+          [i.companyId, match[1], Number(match[2]), Number(match[3]), amount, registryText(row[21]).slice(0, 500) || "Importado del correo de la gestoría", i.userId],
+        );
+        taxSettlements += saved.rowCount ?? 0;
+      }
+      return { fetched: purchases.length, imported, skipped, drafts, paid, incomplete, taxSettlements };
     });
   }
 

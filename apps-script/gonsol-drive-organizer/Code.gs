@@ -122,6 +122,90 @@ function autorizarPermisos() {
   return { gmailNoLeidos: gmailNoLeidos, carpetaRaiz: carpetaRaiz };
 }
 
+/**
+ * Agente de gestoria: lee los correos de resultados de la gestoria (Bongest, "RESULTADOS nTaaaa") y apunta
+ * cada modelo (130 IRPF y 303 IVA) en REGISTRO como Tipo "IMPUESTO". La app los importa a Gestoria
+ * en su sincronizacion normal. No duplica: una fila por modelo-ano-trimestre.
+ */
+const GONSOL_GESTORIA = {
+  enabled: true,
+  sender: 'gestion@bongest.es',
+  after: '2026/01/01',
+  processedLabel: 'GESTORIA_IMPORTADA',
+  maxThreadsPerRun: 20
+};
+
+/** Extrae {year, quarter, models:[{model, amount, note}]} del texto de un correo de resultados. Pura (testeable). */
+function parseGestoriaResultEmail_(subject, body) {
+  const text = String(subject || '') + '\n' + String(body || '');
+  const period = /(\d)\s*T\s*(20\d{2})/i.exec(text);
+  if (!period) return null;
+  const models = [];
+  [['130', /Modelo\s*130[^\n]*?:\s*([^\n]+)/i], ['303', /Modelo\s*303[^\n]*?:\s*([^\n]+)/i]].forEach(function(pair) {
+    const m = pair[1].exec(text);
+    if (!m) return;
+    const line = m[1];
+    const money = /([0-9]{1,3}(?:\.[0-9]{3})*,[0-9]{2}|[0-9]+,[0-9]{2})\s*\u20ac?/.exec(line);
+    const negative = /negativ/i.test(line);
+    const amount = negative ? 0 : (money ? parseMoney_(money[1]) : null);
+    if (amount === null || amount === undefined) return;
+    models.push({ model: pair[0], amount: amount, note: line.replace(/\*/g, '').trim().slice(0, 160) });
+  });
+  if (!models.length) return null;
+  return { year: Number(period[2]), quarter: Number(period[1]), models: models };
+}
+
+function importGestoriaFromGmail_() {
+  if (!GONSOL_GESTORIA.enabled) return [];
+  const label = GmailApp.getUserLabelByName(GONSOL_GESTORIA.processedLabel)
+    || GmailApp.createLabel(GONSOL_GESTORIA.processedLabel);
+  const sheet = SpreadsheetApp.openById(GONSOL_CONFIG.masterSpreadsheetId).getSheetByName(GONSOL_CONFIG.registrySheetName);
+  const existing = {};
+  sheet.getDataRange().getDisplayValues().forEach(function(row) {
+    if (normalizeKey_(row[2]) === 'IMPUESTO') existing[String(row[4])] = true;
+  });
+  const query = 'from:' + GONSOL_GESTORIA.sender + ' subject:RESULTADOS after:' + GONSOL_GESTORIA.after
+    + ' -label:' + GONSOL_GESTORIA.processedLabel;
+  const added = [];
+  GmailApp.search(query, 0, GONSOL_GESTORIA.maxThreadsPerRun).forEach(function(thread) {
+    // Solo el correo de la gestoria (el primero del hilo trae los resultados; las respuestas son del cliente).
+    thread.getMessages().forEach(function(message) {
+      if (message.getFrom().toLowerCase().indexOf(GONSOL_GESTORIA.sender) < 0) return;
+      const parsed = parseGestoriaResultEmail_(message.getSubject(), message.getPlainBody());
+      if (!parsed) return;
+      const date = message.getDate();
+      parsed.models.forEach(function(item) {
+        const number = item.model + '-' + parsed.year + '-' + parsed.quarter + 'T';
+        if (existing[number]) return;
+        existing[number] = true;
+        const dateText = Utilities.formatDate(date, 'Europe/Madrid', 'dd/MM/yyyy');
+        sheet.appendRow([
+          dateText,
+          Utilities.formatDate(new Date(), 'Europe/Madrid', 'dd/MM/yyyy HH:mm:ss'),
+          'IMPUESTO',
+          'Modelo ' + item.model,
+          number,
+          'AEAT (Modelo ' + item.model + ' ' + parsed.quarter + 'T' + parsed.year + ')',
+          '',
+          item.model === '130' ? 'IRPF pago fraccionado' : 'IVA trimestral',
+          'Impuestos',
+          '', '', '',
+          toSpanishMoney_(item.amount),
+          'resultado gestoria',
+          '',
+          String(date.getMonth() + 1), String(parsed.quarter), String(parsed.year),
+          '', '', 'SI',
+          'Resultado comunicado por la gestoria: ' + item.note
+        ]);
+        added.push(number);
+      });
+    });
+    thread.addLabel(label);
+  });
+  if (added.length) console.log('Gestoria import: ' + JSON.stringify(added));
+  return added;
+}
+
 function importInvoicesFromGmail_() {
   if (!GONSOL_GMAIL_IMPORT.enabled) return [];
   const label = GmailApp.getUserLabelByName(GONSOL_GMAIL_IMPORT.processedLabel)
@@ -326,6 +410,11 @@ function processPurchaseInvoicesDailyCore_(log) {
     importInvoicesFromGmail_();
   } catch (error) {
     console.error('Gmail import fallo (se continua con la bandeja): ' + error);
+  }
+  try {
+    importGestoriaFromGmail_();
+  } catch (error) {
+    console.error('Gestoria (correos de resultados) fallo: ' + error);
   }
   try {
     importAnyInvoiceFromGmail_();

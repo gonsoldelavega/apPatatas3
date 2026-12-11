@@ -18,7 +18,7 @@ const context = vm.createContext({
   Logger: { log() {} },
   Utilities: { formatDate: (d, tz, f) => (f === "yyyy-MM-dd" ? `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` : `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`) },
 });
-vm.runInContext(code + "\nthis.api = { sanitizeInvoiceNumber_, isDuplicateInvoice_, rememberInvoice_, normalizeDateKey_, extractPurchaseInvoiceData_, solveAmounts_, validNif_, isOwnNif_ };", context);
+vm.runInContext(code + "\nthis.api = { sanitizeInvoiceNumber_, isDuplicateInvoice_, rememberInvoice_, normalizeDateKey_, extractPurchaseInvoiceData_, solveAmounts_, validNif_, isOwnNif_, parseGestoriaResultEmail_ };", context);
 const api = context.api;
 const read = (text, name) => api.extractPurchaseInvoiceData_(text, name);
 
@@ -87,4 +87,22 @@ test("Obramat es proveedor conocido y Salcedo se paga con tarjeta; la factura su
     [true, "BRICOLAJE BRICOMAN, S.L.U. (OBRAMAT)", "B84406289", "F0018-003-07-07/0003042", "Material auxiliar", 7.65, 1.61, 9.26, "pagado", "Tarjeta"]);
   const salcedo = read("PATATAS SALCEDO, S.L. CAMINO DE LA GOLETA 63 C.I.F.: B04368288 FACTURA 02/067431 FECHA 09-12-2026 PATATAS 15K 360,00 0,6700 241,20 BASE 231,92 IVA 4,00 9,28 TOTAL 241,20", "scan.pdf");
   assert.deepEqual([salcedo.invoiceNumber, salcedo.total, salcedo.status, salcedo.paymentMethod], ["02/067431", 241.2, "pagado", "Tarjeta"]);
+});
+
+test("correo de resultados de la gestoria: modelo 130 a ingresar y 303 negativo", () => {
+  const body = "Le informamos del resultado de los calculos de los impuestos\ncorrespondientes al 3T2026:\n\n   -\n\n   Modelo 303 (IVA): Resultado *negativo, *sólo presentar\n   -\n\n   Modelo 130 (IRPF): Resultado a ingresar de 889,77€\n";
+  const parsed = api.parseGestoriaResultEmail_("URGENTE HOY - ÚLTIMO DÍA PRESENTACIÓN - RESULTADOS 3T2026", body);
+  assert.equal(parsed.year, 2026);
+  assert.equal(parsed.quarter, 3);
+  const m130 = parsed.models.find((m) => m.model === "130");
+  const m303 = parsed.models.find((m) => m.model === "303");
+  assert.equal(m130.amount, 889.77);
+  assert.equal(m303.amount, 0);
+  assert.equal(api.parseGestoriaResultEmail_("hola", "nada"), null);
+});
+
+test("correo de resultados 1T: importe con cifra y fecha de domiciliación", () => {
+  const body = "correspondientes al 1T2026:\n   Modelo 303 (IVA): Resultado negativo, solo se requiere presentación.\n   Modelo 130 (IRPF): Resultado a ingresar de 241,15€.\n";
+  const parsed = api.parseGestoriaResultEmail_("RESULTADOS 1T2026", body);
+  assert.equal(parsed.models.find((m) => m.model === "130").amount, 241.15);
 });
