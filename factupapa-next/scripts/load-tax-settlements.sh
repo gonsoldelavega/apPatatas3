@@ -14,9 +14,9 @@ set +a
 cd "${repository}/factupapa-next/infrastructure"
 docker compose exec -T -e PGPASSWORD="${POSTGRES_PASSWORD}" postgres \
   psql --no-psqlrc -At -v ON_ERROR_STOP=1 -U "${POSTGRES_USER}" -d "${POSTGRES_DB}" <<'SQL'
-select 'empresas: '||count(*) from companies;
-with c as (select id from companies order by created_at limit 1),
-u as (select m.user_id from memberships m join c on c.id=m.company_id order by m.created_at limit 1)
+select 'empresa '||c.id||' facturas='||(select count(*) from invoices i where i.company_id=c.id)||' compras='||(select count(*) from purchase_invoices p where p.company_id=c.id) from companies c;
+with c as (select co.id from companies co order by (select count(*) from invoices i where i.company_id=co.id) desc limit 1),
+u as (select m.user_id from memberships m join c on c.id=m.company_id limit 1)
 insert into tax_settlements(company_id,tax_model,year,quarter,estimated_amount,filed_amount,filed_at,status,notes,created_by_user_id)
 select c.id,'130',2026,v.q,v.est,v.filed,v.at::timestamptz,'filed',v.note,u.user_id
 from c,u,(values
