@@ -13,6 +13,7 @@ export interface Contact {
   phone: string | null;
   address: Address;
   notes: string | null;
+  usualOrder: string | null;
   paymentTermsDays: number;
   paymentTermsText: string | null;
   defaultInvoiceInformation: string | null;
@@ -32,6 +33,7 @@ export interface ContactCreate {
   phone?: string | null;
   address?: Address;
   notes?: string | null;
+  usualOrder?: string | null;
   paymentTermsDays?: number;
   paymentTermsText?: string | null;
   defaultInvoiceInformation?: string | null;

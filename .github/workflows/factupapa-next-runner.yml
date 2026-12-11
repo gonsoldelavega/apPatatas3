@@ -172,6 +172,13 @@ jobs:
         shell: bash
         run: bash factupapa-next/scripts/load-tax-settlements.sh "${GITHUB_WORKSPACE}"
 
+      - name: Seed usual orders
+        if: >-
+          github.event_name == 'push' &&
+          contains(github.event.head_commit.message, '[seed-usual-orders]')
+        shell: bash
+        run: bash factupapa-next/scripts/seed-usual-orders.sh "${GITHUB_WORKSPACE}"
+
       - name: Report ledger duplicates
         if: >-
           github.event_name == 'push' &&

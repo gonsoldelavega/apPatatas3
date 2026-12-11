@@ -1,4 +1,5 @@
 import { PartnerWelcome, WorkspaceBlocks } from "../workspace/DashboardWorkspace";
+import { CustomerBoard } from "../workspace/CustomerBoard";
 import { StockQuick } from "../workspace/StockQuick";
 import { PARTNER_HISTORY_FROM, useIsPartner } from "../auth/roles";
 import { useQuery } from "@tanstack/react-query";
@@ -267,7 +268,7 @@ export function DashboardPage() {
       </header>
 
       {/* Para los socios lo principal son los pedidos y las tareas: van arriba del todo. */}
-      {partner && <WorkspaceBlocks afterOrders={<StockQuick />} />}
+      {partner && <WorkspaceBlocks afterOrders={<><StockQuick /><CustomerBoard /></>} />}
 
       {summary.isLoading && !isPreview ? (
         <DashboardSkeleton />
@@ -382,7 +383,7 @@ export function DashboardPage() {
       </section>
 
       {/* Maestro: balance, pedidos, tareas y, debajo, lo pendiente (facturas, albaranes, stock). */}
-      {!partner && <WorkspaceBlocks afterOrders={<StockQuick />} />}
+      {!partner && <WorkspaceBlocks afterOrders={<><StockQuick /><CustomerBoard /></>} />}
 
       <section className="dashboard-section attention-premium">
         <div className="dashboard-section__heading">

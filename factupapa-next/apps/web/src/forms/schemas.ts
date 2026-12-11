@@ -33,6 +33,7 @@ export const contactSchema = z.object({
   province: optionalText(200),
   country: z.string().min(2).max(2),
   notes: optionalText(4000),
+  usualOrder: optionalText(300),
   paymentTermsDays: z.number().int().min(0).max(365),
   paymentTermsText: optionalText(1000),
   defaultInvoiceInformation: optionalText(2000),

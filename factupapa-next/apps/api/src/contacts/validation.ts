@@ -27,6 +27,7 @@ const fields = [
   "phone",
   "address",
   "notes",
+  "usualOrder",
   "paymentTermsDays",
   "paymentTermsText",
   "defaultInvoiceInformation",
@@ -78,6 +79,7 @@ function optionalFields(body: Record<string, unknown>): ContactPatch {
   const phone = optionalPhone(body.phone);
   const address = optionalAddress(body.address);
   const notes = optionalText(body.notes, 4000);
+  const usualOrder = optionalText(body.usualOrder, 300);
   const paymentTermsText = optionalText(body.paymentTermsText, 1000),
     defaultInvoiceInformation = optionalText(
       body.defaultInvoiceInformation,
@@ -102,6 +104,7 @@ function optionalFields(body: Record<string, unknown>): ContactPatch {
     ...(phone === undefined ? {} : { phone }),
     ...(address === undefined ? {} : { address }),
     ...(notes === undefined ? {} : { notes }),
+    ...(usualOrder === undefined ? {} : { usualOrder }),
     ...(body.paymentTermsDays === undefined
       ? {}
       : { paymentTermsDays: Number(body.paymentTermsDays) }),

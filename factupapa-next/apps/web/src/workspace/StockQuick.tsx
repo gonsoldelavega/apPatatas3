@@ -26,6 +26,9 @@ export function StockQuick() {
   const [saved, setSaved] = useState<string | null>(null);
   const [detail, setDetail] = useState<"local" | "garage" | "total" | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
+  const levelFormRef = useRef<HTMLFormElement>(null);
+  const levelInputRef = useRef<HTMLInputElement>(null);
+  const [purchaseKg, setPurchaseKg] = useState("");
 
   const selected = items.find((item) => item.productId === productId) ?? items[0];
   const perBag = Number(selected?.unitsPerPackage ?? 0);
@@ -52,6 +55,18 @@ export function StockQuick() {
       await refresh();
     },
   });
+  const addPurchase = useMutation({
+    mutationFn: () => {
+      const current = Number(overview.data?.potatoKg ?? 0);
+      const next = Math.round((current + toNumber(purchaseKg)) * 10_000) / 10_000;
+      return potatoApi.setLevel(String(next));
+    },
+    onSuccess: async () => {
+      setPurchaseKg("");
+      setSaved("Compra sumada al stock");
+      await refresh();
+    },
+  });
   const saveFridge = useMutation({
     mutationFn: () => {
       const value = toNumber(amount);
@@ -72,6 +87,7 @@ export function StockQuick() {
   });
 
   const levelValid = Number.isFinite(toNumber(levelKg)) && toNumber(levelKg) >= 0 && levelKg.trim() !== "";
+  const purchaseValid = Number.isFinite(toNumber(purchaseKg)) && toNumber(purchaseKg) > 0 && purchaseKg.trim() !== "";
   const fridgeValid = Boolean(selected) && Number.isFinite(toNumber(amount)) && toNumber(amount) >= 0 && amount.trim() !== "";
   const submit = (action: () => void, valid: boolean) => (event: FormEvent) => {
     event.preventDefault();
@@ -81,12 +97,12 @@ export function StockQuick() {
 
   const feedback = (
     <>
-      {saved && !saveLevel.isError && !saveFridge.isError && (
+      {saved && !saveLevel.isError && !saveFridge.isError && !addPurchase.isError && (
         <p className="action-feedback" role="status">
           {saved}
         </p>
       )}
-      {(saveLevel.isError || saveFridge.isError) && (
+      {(saveLevel.isError || saveFridge.isError || addPurchase.isError) && (
         <p className="action-feedback action-feedback--error" role="alert">
           No se pudo guardar. Revisa el número.
         </p>
@@ -239,18 +255,41 @@ export function StockQuick() {
         ) : (
           <>
             <div className="stock-quick__figures">
-              <div>
+              <button
+                type="button"
+                className="stock-quick__figure"
+                onClick={() => {
+                  setLevelKg(String(Number(overview.data!.potatoKg)).replace(".", ","));
+                  levelFormRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+                  window.setTimeout(() => levelInputRef.current?.select(), 250);
+                }}
+              >
                 <small>Todas las variedades juntas</small>
-                <strong>{formatQuantity(overview.data!.potatoKg)} kg</strong>
-              </div>
+                <strong className={Number(overview.data!.potatoKg) < 0 ? "stock-quick__negative" : undefined}>{formatQuantity(overview.data!.potatoKg)} kg</strong>
+                <span className="stock-quick__more">Tocar para corregir ✎</span>
+              </button>
             </div>
-            <form className="stock-quick__form" onSubmit={submit(() => saveLevel.mutate(), levelValid)}>
+            {Number(overview.data!.potatoKg) < 0 && (
+              <p className="action-feedback action-feedback--error" role="note">
+                Sale en negativo: has vendido más de lo que tienes anotado. Falta apuntar compras o recontar: toca la cifra y pon los kilos reales.
+              </p>
+            )}
+            <form ref={levelFormRef} className="stock-quick__form" onSubmit={submit(() => saveLevel.mutate(), levelValid)}>
               <label>
-                <span>Stock de hoy (kg) · al comprar o recontar</span>
-                <input inputMode="decimal" placeholder="kg que hay ahora" value={levelKg} onChange={(event) => setLevelKg(event.target.value)} />
+                <span>Stock real hoy (kg) · al recontar</span>
+                <input ref={levelInputRef} inputMode="decimal" placeholder="kg que hay ahora" value={levelKg} onChange={(event) => setLevelKg(event.target.value)} />
               </label>
               <Button type="submit" busy={saveLevel.isPending} disabled={!levelValid}>
                 Guardar stock
+              </Button>
+            </form>
+            <form className="stock-quick__form" onSubmit={submit(() => addPurchase.mutate(), purchaseValid)}>
+              <label>
+                <span>Ha entrado patata (kg) · se suma al stock</span>
+                <input inputMode="decimal" placeholder="kg comprados" value={purchaseKg} onChange={(event) => setPurchaseKg(event.target.value)} />
+              </label>
+              <Button type="submit" busy={addPurchase.isPending} disabled={!purchaseValid}>
+                Sumar compra
               </Button>
             </form>
             {feedback}

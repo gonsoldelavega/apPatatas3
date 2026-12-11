@@ -32,6 +32,7 @@ const blank: Values = {
   province: "",
   country: "ES",
   notes: "",
+  usualOrder: "",
   paymentTermsDays: 0,
   paymentTermsText: "",
   defaultInvoiceInformation: "",
@@ -51,6 +52,7 @@ function payload(values: Values): ContactInput {
     email: nullable(values.email),
     phone: nullable(values.phone),
     notes: nullable(values.notes),
+    usualOrder: nullable(values.usualOrder),
     paymentTermsDays: values.paymentTermsDays,
     paymentTermsText: nullable(values.paymentTermsText),
     defaultInvoiceInformation: nullable(values.defaultInvoiceInformation),
@@ -114,6 +116,7 @@ export function ContactFormPage() {
       province: contact.data.address.province ?? "",
       country: contact.data.address.country ?? "ES",
       notes: contact.data.notes ?? "",
+      usualOrder: contact.data.usualOrder ?? "",
       paymentTermsDays: contact.data.paymentTermsDays,
       paymentTermsText: contact.data.paymentTermsText ?? "",
       defaultInvoiceInformation: contact.data.defaultInvoiceInformation ?? "",
@@ -195,6 +198,16 @@ export function ContactFormPage() {
             <Field label="País" maxLength={2} autoCapitalize="characters" {...register("country")} />
           </div>
         </section>
+        {contactType !== "supplier" && (
+          <section className="form-card">
+            <label className="field">
+              <span className="field__label">Qué suele pedir (sale en la pizarra del inicio)</span>
+              <span className="field__control">
+                <input maxLength={300} placeholder="Ej.: bastón 10 mm con piel" {...register("usualOrder")} />
+              </span>
+            </label>
+          </section>
+        )}
         <section className="form-card">
           <label className="field">
             <span className="field__label">Notas (opcional)</span>
