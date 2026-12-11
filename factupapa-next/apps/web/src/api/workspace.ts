@@ -41,6 +41,8 @@ export interface Order {
   createdByName: string;
   createdAt: string;
   completedAt: string | null;
+  /** null = hecho pero todavía por entregar. */
+  deliveredAt?: string | null;
   lines: OrderLine[];
   history?: OrderProgressEvent[];
 }
@@ -152,7 +154,7 @@ export interface DeliveryStop extends Order {
 export const ordersApi = {
   deliveryDay: (date: string) =>
     apiClient.request<{ date: string; items: DeliveryStop[] }>(`/orders/delivery-day${query({ date })}`),
-  list: (status: "open" | "completed" | "cancelled" | "all" = "open") =>
+  list: (status: "open" | "pending" | "completed" | "delivered" | "cancelled" | "all" = "open") =>
     apiClient.request<{ items: Order[] }>(`/orders${query({ status })}`),
   create: (input: OrderInput) => apiClient.request<Order>("/orders", { method: "POST", body: json(input) }),
   update: (orderId: string, patch: { contactId?: string; deliverer?: Deliverer | null; dueDate?: string | null; notes?: string | null }) =>
@@ -163,6 +165,8 @@ export const ordersApi = {
     apiClient.request<Order>(`/orders/${orderId}/lines/${lineId}`, { method: "PATCH", body: json(patch) }),
   removeLine: (orderId: string, lineId: string) =>
     apiClient.request<Order>(`/orders/${orderId}/lines/${lineId}`, { method: "DELETE" }),
+  setDelivered: (orderId: string, delivered: boolean) =>
+    apiClient.request<Order>(`/orders/${orderId}/${delivered ? "deliver" : "undeliver"}`, { method: "POST", body: "{}" }),
   reopen: (orderId: string) => apiClient.request<Order>(`/orders/${orderId}/reopen`, { method: "POST", body: "{}" }),
   progress: (orderId: string, lineId: string, body: ({ delta: string } | { done: string }) & { note?: string | null }) =>
     apiClient.request<Order>(`/orders/${orderId}/lines/${lineId}/progress`, { method: "POST", body: json(body) }),

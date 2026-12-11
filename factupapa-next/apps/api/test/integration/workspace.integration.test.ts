@@ -295,7 +295,7 @@ test("reparto del día: pedidos de hoy y atrasados con teléfono y dirección de
   assert.deepEqual(day.items.map((item: any) => item.id).filter((id: string) => id === todayOrder.id || id === lateOrder.id), [lateOrder.id, todayOrder.id], "atrasados primero");
   assert.equal(day.date, "2026-11-10");
   assert.ok(day.items.length >= 1);
-  assert.ok(day.items.every((item: any) => item.status === "open" && item.dueDate <= "2026-11-10"), "solo hoy y atrasados");
+  assert.ok(day.items.every((item: any) => (item.status === "open" || (item.status === "completed" && !item.deliveredAt)) && item.dueDate <= "2026-11-10"), "solo hoy y atrasados, hechos sin entregar incluidos");
   assert.ok(!day.items.some((item: any) => item.dueDate === "2026-12-31"));
   const stop = day.items.find((item: any) => item.id === todayOrder.id);
   assert.equal(stop.contactPhone, "600 11 22 33");
@@ -305,6 +305,31 @@ test("reparto del día: pedidos de hoy y atrasados con teléfono y dirección de
 });
 
 // ── Tareas ──────────────────────────────────────────────────────────────────────
+test("hecho no es entregado: sigue en pendientes y en el reparto hasta marcarlo entregado", async () => {
+  const created = await read(await call("POST", "/orders", partnerToken, { contactId: customerId, dueDate: "2026-11-09", lines: [{ description: "Patata para entregar", unit: "kg", quantity: "10" }] }));
+  const line = created.lines[0].id;
+  const done = await read(await call("POST", `/orders/${created.id}/lines/${line}/progress`, partnerToken, { done: "10" }));
+  assert.equal(done.status, "completed");
+  assert.equal(done.deliveredAt, null);
+  const pending = await read(await call("GET", "/orders?status=pending", partnerToken));
+  assert.ok(pending.items.some((item: any) => item.id === created.id), "hecho pero sin entregar sigue pendiente");
+  assert.ok(!(await read(await call("GET", "/orders?status=delivered", partnerToken))).items.some((item: any) => item.id === created.id));
+  const day = await read(await call("GET", "/orders/delivery-day?date=2026-11-10", partnerToken));
+  assert.ok(day.items.some((item: any) => item.id === created.id), "el reparto lo ve");
+  const delivered = await read(await call("POST", `/orders/${created.id}/deliver`, partnerToken));
+  assert.ok(delivered.deliveredAt);
+  assert.ok(!(await read(await call("GET", "/orders?status=pending", partnerToken))).items.some((item: any) => item.id === created.id), "entregado sale de pendientes");
+  assert.ok((await read(await call("GET", "/orders?status=delivered", partnerToken))).items.some((item: any) => item.id === created.id));
+  const back = await read(await call("POST", `/orders/${created.id}/undeliver`, partnerToken));
+  assert.equal(back.deliveredAt, null);
+  await call("POST", `/orders/${created.id}/deliver`, partnerToken);
+  const reopened = await read(await call("POST", `/orders/${created.id}/lines/${line}/progress`, ownerToken, { delta: "-2" }));
+  assert.equal(reopened.status, "open");
+  assert.equal(reopened.deliveredAt, null, "si vuelve a faltar algo, deja de estar entregado");
+  const open = await call("POST", `/orders/${created.id}/deliver`, partnerToken);
+  assert.equal(open.status, 409, "no se entrega algo sin terminar");
+});
+
 test("tareas: crear, asignar a un núcleo, marcar hecha, reabrir y borrar", async () => {
   const created = await call("POST", "/tasks", partnerToken, {
     title: "Llevar muestras a Bar Royal",

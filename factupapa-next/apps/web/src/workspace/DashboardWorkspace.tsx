@@ -22,7 +22,7 @@ export function PartnerWelcome() {
 
 function PendingOrders() {
   const [creating, setCreating] = useState(false);
-  const orders = useQuery({ queryKey: ["orders", "open"], queryFn: () => ordersApi.list("open") });
+  const orders = useQuery({ queryKey: ["orders", "pending"], queryFn: () => ordersApi.list("pending") });
   const items = orders.data?.items ?? [];
   return (
     <section className="dashboard-section workspace-block" aria-labelledby="dash-orders-title">

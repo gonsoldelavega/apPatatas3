@@ -69,6 +69,8 @@ export interface Order {
   createdByName: string;
   createdAt: string;
   completedAt: string | null;
+  /** Cuándo se entregó al cliente; null = todavía por entregar (aunque esté hecho). */
+  deliveredAt: string | null;
   lines: OrderLine[];
   history?: OrderProgressEvent[];
 }
@@ -95,7 +97,7 @@ export function fromMilli(milli: bigint): string {
 const orderSelect = `
   select o.id, o.contact_id "contactId", coalesce(c.trade_name, c.legal_name) "contactName",
     o.due_date::text "dueDate", o.notes, o.deliverer, o.status, o.created_by_name "createdByName",
-    o.created_at::text "createdAt", o.completed_at::text "completedAt",
+    o.created_at::text "createdAt", o.completed_at::text "completedAt", o.delivered_at::text "deliveredAt",
     coalesce((
       select json_agg(json_build_object(
         'id', l.id, 'productId', l.product_id, 'description', l.description, 'unit', l.unit,
@@ -224,10 +226,13 @@ export class OrdersService {
 
   async list(identity: SessionIdentity, url: URL): Promise<{ items: Order[] }> {
     const status = url.searchParams.get("status") ?? "open";
-    if (!["open", "completed", "cancelled", "all"].includes(status)) throw new HttpError("invalid_request", 400);
+    if (!["open", "pending", "completed", "delivered", "cancelled", "all"].includes(status)) throw new HttpError("invalid_request", 400);
     const where: string[] = [];
     const values: unknown[] = [];
-    if (status !== "all") {
+    // pending = por hacer + hecho pero sin entregar; delivered = hecho y entregado.
+    if (status === "pending") where.push("(o.status = 'open' or (o.status = 'completed' and o.delivered_at is null))");
+    else if (status === "delivered") where.push("(o.status = 'completed' and o.delivered_at is not null)");
+    else if (status !== "all") {
       values.push(status);
       where.push(`o.status = $${values.length}`);
     }
@@ -257,7 +262,7 @@ export class OrdersService {
     return withTenantTransaction(this.pool, identity, async (client) => {
       const orders = (
         await client.query<Order>(
-          `${orderSelect} where o.status = 'open' and o.due_date is not null and o.due_date <= $1::date
+          `${orderSelect} where (o.status = 'open' or (o.status = 'completed' and o.delivered_at is null)) and o.due_date is not null and o.due_date <= $1::date
            order by o.due_date, coalesce(c.trade_name, c.legal_name), o.created_at limit 100`,
           [date],
         )
@@ -406,13 +411,24 @@ export class OrdersService {
     });
   }
 
+  /** Marca el pedido como entregado (solo si ya está hecho) o deshace la entrega. */
+  async setDelivered(identity: SessionIdentity, id: string, delivered: boolean): Promise<Order> {
+    return withTenantTransaction(this.pool, identity, async (client) => {
+      const order = (await client.query<{ status: string }>("select status from customer_orders where id = $1 for update", [id])).rows[0];
+      if (!order) throw new HttpError("not_found", 404);
+      if (order.status !== "completed") throw new HttpError("conflict", 409);
+      await client.query("update customer_orders set delivered_at = " + (delivered ? "now()" : "null") + " where id = $1", [id]);
+      return this.load(client, id, true);
+    });
+  }
+
   /** Reabre un pedido cancelado (por haberlo cancelado sin querer o porque al final sí se hace). */
   async reopen(identity: SessionIdentity, id: string): Promise<Order> {
     return withTenantTransaction(this.pool, identity, async (client) => {
       const order = (await client.query<{ status: string }>("select status from customer_orders where id = $1 for update", [id])).rows[0];
       if (!order) throw new HttpError("not_found", 404);
       if (order.status !== "cancelled") throw new HttpError("conflict", 409);
-      await client.query("update customer_orders set status = 'open', cancelled_at = null, completed_at = null where id = $1", [id]);
+      await client.query("update customer_orders set status = 'open', cancelled_at = null, completed_at = null, delivered_at = null where id = $1", [id]);
       await this.refreshStatus(client, id);
       return this.load(client, id, true);
     });
@@ -511,7 +527,7 @@ export class OrdersService {
     if (pending.rows[0]!.n === 0) {
       await client.query("update customer_orders set status = 'completed', completed_at = now() where id = $1 and status = 'open'", [orderId]);
     } else {
-      await client.query("update customer_orders set status = 'open', completed_at = null where id = $1 and status = 'completed'", [orderId]);
+      await client.query("update customer_orders set status = 'open', completed_at = null, delivered_at = null where id = $1 and status = 'completed'", [orderId]);
     }
   }
 

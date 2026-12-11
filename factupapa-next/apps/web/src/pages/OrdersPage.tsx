@@ -10,7 +10,7 @@ import { groupOrders, longDayLabel } from "../workspace/helpers";
 import { todayLocal } from "../utils/format";
 
 export function OrdersPage() {
-  const [tab, setTab] = useState<"open" | "completed" | "cancelled">("open");
+  const [tab, setTab] = useState<"pending" | "delivered" | "cancelled">("pending");
   const [creating, setCreating] = useState(false);
   const orders = useQuery({ queryKey: ["orders", tab], queryFn: () => ordersApi.list(tab) });
   const items = orders.data?.items ?? [];
@@ -21,7 +21,7 @@ export function OrdersPage() {
       <header className="page-heading page-heading--with-action">
         <div>
           <h1>Pedidos</h1>
-          <p className="form-hint">Apunta lo que se ha hecho cada día: el pedido va quedando por partes.</p>
+          <p className="form-hint">Apunta lo que se ha hecho cada día. Un pedido hecho sigue aquí hasta que se marque como entregado.</p>
         </div>
         {!creating && (
           <div className="workspace-block__actions">
@@ -38,11 +38,11 @@ export function OrdersPage() {
       {creating && <NewOrderForm onDone={() => setCreating(false)} />}
 
       <div className="segmented" role="tablist" aria-label="Estado de los pedidos">
-        <button type="button" role="tab" aria-selected={tab === "open"} className={tab === "open" ? "active" : ""} onClick={() => setTab("open")}>
+        <button type="button" role="tab" aria-selected={tab === "pending"} className={tab === "pending" ? "active" : ""} onClick={() => setTab("pending")}>
           Pendientes
         </button>
-        <button type="button" role="tab" aria-selected={tab === "completed"} className={tab === "completed" ? "active" : ""} onClick={() => setTab("completed")}>
-          Hechos
+        <button type="button" role="tab" aria-selected={tab === "delivered"} className={tab === "delivered" ? "active" : ""} onClick={() => setTab("delivered")}>
+          Entregados
         </button>
         <button type="button" role="tab" aria-selected={tab === "cancelled"} className={tab === "cancelled" ? "active" : ""} onClick={() => setTab("cancelled")}>
           Cancelados
@@ -60,12 +60,12 @@ export function OrdersPage() {
         </div>
       ) : items.length === 0 ? (
         <EmptyState
-          title={tab === "open" ? "No hay pedidos pendientes" : tab === "completed" ? "Aún no hay pedidos hechos" : "No hay pedidos cancelados"}
+          title={tab === "pending" ? "No hay pedidos pendientes" : tab === "delivered" ? "Aún no hay pedidos entregados" : "No hay pedidos cancelados"}
           description={
-            tab === "open"
+            tab === "pending"
               ? "Cuando un bar pida patatas, apúntalo aquí con «Nuevo»."
-              : tab === "completed"
-                ? "Los pedidos completos aparecerán aquí. Se pueden seguir corrigiendo."
+              : tab === "delivered"
+                ? "Aquí quedan los pedidos hechos y entregados. Se pueden seguir corrigiendo."
                 : "Los pedidos cancelados se pueden reabrir desde aquí."
           }
         />
@@ -73,7 +73,7 @@ export function OrdersPage() {
         <div className="order-list">
           {groupOrders(items).map((group) => {
             const count = group.clients.reduce((sum, client) => sum + client.orders.length, 0);
-            const late = tab === "open" && group.date !== null && group.date < today;
+            const late = tab === "pending" && group.date !== null && group.date < today;
             return (
               <section key={group.date ?? "sin-fecha"} className="order-day" aria-label={group.date ? longDayLabel(group.date) : "Sin fecha de entrega"}>
                 <h2 className={`order-day__title${late ? " is-late" : ""}`}>

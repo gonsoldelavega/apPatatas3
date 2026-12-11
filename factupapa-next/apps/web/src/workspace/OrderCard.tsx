@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { CalendarClock, Check, Pencil, RotateCcw, Store, Truck, X } from "lucide-react";
+import { CalendarClock, Check, PackageCheck, Pencil, RotateCcw, Store, Truck, X } from "lucide-react";
 import { useState } from "react";
 import { ApiError } from "../api/client";
 import { DELIVERERS, ordersApi, type Deliverer, type Order, type OrderLine } from "../api/workspace";
@@ -179,6 +179,10 @@ export function OrderCard({ order, compact = false }: { order: Order; compact?: 
     mutationFn: (deliverer: Deliverer | null) => ordersApi.update(order.id, { deliverer }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["orders"] }),
   });
+  const deliver = useMutation({
+    mutationFn: (delivered: boolean) => ordersApi.setDelivered(order.id, delivered),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["orders"] }),
+  });
   const reopen = useMutation({
     mutationFn: () => ordersApi.reopen(order.id),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["orders"] }),
@@ -187,11 +191,13 @@ export function OrderCard({ order, compact = false }: { order: Order; compact?: 
   const open = order.status === "open";
   // Un pedido abierto o ya hecho se puede corregir; uno cancelado hay que reabrirlo.
   const editable = order.status !== "cancelled";
-  const overdue = open && isOverdue(order.dueDate, todayLocal());
+  // Hecho (bolsas preparadas) no es entregado: mientras no se entregue sigue en pendientes.
+  const toDeliver = order.status === "completed" && !order.deliveredAt;
+  const overdue = (open || toDeliver) && isOverdue(order.dueDate, todayLocal());
   const pendingLines = order.lines.filter((line) => Number(line.quantityPending) > 0).length;
 
   return (
-    <article className={`order-card${compact ? " order-card--compact" : ""}${overdue ? " order-card--overdue" : ""}`}>
+    <article className={`order-card${compact ? " order-card--compact" : ""}${overdue ? " order-card--overdue" : ""}${toDeliver ? " order-card--todeliver" : ""}`}>
       <header className="order-card__head">
         <div>
           <h3>
@@ -207,7 +213,8 @@ export function OrderCard({ order, compact = false }: { order: Order; compact?: 
               <span>Sin fecha</span>
             )}
             {open && <span> · {pendingLines === 1 ? "1 línea pendiente" : `${pendingLines} líneas pendientes`}</span>}
-            {order.status === "completed" && <span className="order-badge order-badge--done"> · Completado</span>}
+            {toDeliver && <span className="order-badge order-badge--todeliver"> · Hecho, falta entregar</span>}
+            {order.status === "completed" && order.deliveredAt && <span className="order-badge order-badge--done"> · Entregado</span>}
             {order.status === "cancelled" && <span className="order-badge"> · Cancelado</span>}
           </p>
           {(compact || !open) && order.deliverer && (
@@ -242,6 +249,20 @@ export function OrderCard({ order, compact = false }: { order: Order; compact?: 
           <LineProgress key={line.id} order={order} line={line} readOnly={!editable} compact={compact} />
         ))}
       </ul>
+      {order.status === "completed" && (
+        <div className="order-card__deliver">
+          {toDeliver ? (
+            <button type="button" className="order-btn order-btn--primary" disabled={deliver.isPending} onClick={() => deliver.mutate(true)}>
+              <PackageCheck aria-hidden="true" /> Marcar entregado
+            </button>
+          ) : (
+            <button type="button" className="order-btn order-btn--quiet" disabled={deliver.isPending} onClick={() => deliver.mutate(false)}>
+              <RotateCcw aria-hidden="true" /> Deshacer entrega
+            </button>
+          )}
+          {deliver.isError && <span role="alert">No se pudo guardar.</span>}
+        </div>
+      )}
       {!compact && (editable || order.status === "cancelled") && (
         <footer className="order-card__foot">
           {editable && !editing && (

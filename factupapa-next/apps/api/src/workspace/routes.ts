@@ -106,6 +106,9 @@ export function createWorkspaceRoutes(auth: AuthApplication, services: Workspace
     if ((match = path.match(/^\/orders\/([^/]+)\/lines$/)) && method === "POST") {
       return json(response, 201, await orders.addLine(identity, idOf(match[1]), validateOrderLine(await readJson(request)))), true;
     }
+    if ((match = path.match(/^\/orders\/([^/]+)\/(deliver|undeliver)$/)) && method === "POST") {
+      return json(response, 200, await orders.setDelivered(identity, idOf(match[1]), match[2] === "deliver")), true;
+    }
     if ((match = path.match(/^\/orders\/([^/]+)\/reopen$/)) && method === "POST") {
       return json(response, 200, await orders.reopen(identity, idOf(match[1]))), true;
     }

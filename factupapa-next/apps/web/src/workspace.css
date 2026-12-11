@@ -721,3 +721,9 @@
 .customer-board__list b { font-size: 1.02rem; letter-spacing: 0.01em; }
 .customer-board__list span { font-size: 0.95rem; opacity: 0.92; }
 .customer-board__empty, .customer-board__more { color: var(--muted, #64748b); font-size: 0.85rem; margin: 8px 0 0; }
+
+/* Pedido hecho pero sin entregar: sigue visible para quien reparte */
+.order-card--todeliver { border-left: 5px solid #d97706; background: #fffbeb; }
+.order-badge--todeliver { color: #b45309; font-weight: 700; }
+.order-card__deliver { display: flex; gap: 10px; align-items: center; margin-top: 10px; }
+.order-btn--primary { background: #16a34a; color: #fff; border-color: #16a34a; font-weight: 700; min-height: 44px; }

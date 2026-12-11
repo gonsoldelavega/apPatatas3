@@ -21,6 +21,8 @@ test("el socio puede usar lo necesario para el día a día", () => {
     ["GET", "/stats/live"],
     ["PATCH", `/orders/${id}/lines/${id}`],
     ["POST", `/orders/${id}/reopen`],
+    ["POST", `/orders/${id}/deliver`],
+    ["POST", `/orders/${id}/undeliver`],
     ["POST", `/notes/${id}/attachments`],
     ["GET", `/notes/${id}/attachments/${id}`],
     ["DELETE", `/notes/${id}/attachments/${id}`],
