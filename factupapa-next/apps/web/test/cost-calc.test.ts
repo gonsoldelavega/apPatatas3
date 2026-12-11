@@ -103,3 +103,40 @@ describe("calculadora de costes", () => {
     expect(normalizeState({ qtyUnit: "xx" }).qtyUnit).toBe("kg");
   });
 });
+
+describe("mano de obra y comparativa para el cliente", () => {
+  it("la mano de obra propia solo cuenta si se marca", async () => {
+    const { DEFAULT_STATE, costPerKg, builtinPerKg } = await import("../src/calculator/cost-calc");
+    const base = costPerKg(DEFAULT_STATE);
+    const withLabor = structuredClone(DEFAULT_STATE);
+    withLabor.enabled.mano = true;
+    withLabor.labor = { ...withLabor.labor, hourCost: 12, ourMinPerKg: 1.5 };
+    expect(builtinPerKg(withLabor, "mano")).toBeCloseTo(0.3, 5);
+    expect(costPerKg(withLabor)).toBeCloseTo(base + 0.3, 5);
+  });
+
+  it("calcula lo que le cuesta al cliente hacerlo en casa y lo que ahorra", async () => {
+    const { DEFAULT_STATE, homeComparison } = await import("../src/calculator/cost-calc");
+    const state = structuredClone(DEFAULT_STATE);
+    state.labor = { hourCost: 12, ourMinPerKg: 1.5, homeMinPerKg: 6, homePurchasePerKg: 0.7, homeWastePct: 20 };
+    state.price = 1.45;
+    state.kg = 100;
+    const home = homeComparison(state);
+    expect(home.potato).toBeCloseTo(0.875, 5);
+    expect(home.waste).toBeCloseTo(0.175, 5);
+    expect(home.labor).toBeCloseTo(1.2, 5);
+    expect(home.total).toBeCloseTo(2.075, 5);
+    expect(home.savingPerKg).toBeCloseTo(0.625, 5);
+    expect(home.savingPerBag).toBeCloseTo(0.625 * state.bagKg, 5);
+    expect(home.savingWeek).toBeCloseTo(62.5, 5);
+  });
+
+  it("estados guardados antiguos se completan con valores de mano de obra", async () => {
+    const { normalizeState, DEFAULT_STATE } = await import("../src/calculator/cost-calc");
+    const old = { kg: 50, enabled: { patata: true } };
+    const state = normalizeState(old);
+    expect(state.enabled.mano).toBe(false);
+    expect(state.labor).toEqual(DEFAULT_STATE.labor);
+    expect(normalizeState({ labor: { homeWastePct: 150, hourCost: 15 } }).labor.homeWastePct).toBe(DEFAULT_STATE.labor.homeWastePct);
+  });
+});

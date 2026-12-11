@@ -32,7 +32,7 @@ export interface TripInput {
   sharedWith: number;
 }
 
-export type BuiltinKey = "patata" | "bolsa" | "caja" | "luz" | "etiquetas" | "transporte";
+export type BuiltinKey = "patata" | "bolsa" | "caja" | "luz" | "etiquetas" | "mano" | "transporte";
 
 export interface CustomLine {
   id: string;
@@ -40,6 +40,20 @@ export interface CustomLine {
   on: boolean;
   amount: number;
   unit: "kg" | "bag" | "week";
+}
+
+/** Mano de obra: lo que cuesta pelar y preparar, y lo que le costaría al cliente hacerlo en su cocina. */
+export interface LaborInput {
+  /** Coste del trabajador (con seguridad social) en €/hora. */
+  hourCost: number;
+  /** Minutos que tardamos en preparar 1 kg con nuestra máquina. */
+  ourMinPerKg: number;
+  /** Minutos que tardaría el cliente en pelar y cortar 1 kg a mano en su cocina. */
+  homeMinPerKg: number;
+  /** Lo que paga el cliente por la patata sin pelar. */
+  homePurchasePerKg: number;
+  /** Merma al pelar en su cocina. */
+  homeWastePct: number;
 }
 
 export interface CalcState {
@@ -61,6 +75,7 @@ export interface CalcState {
   enabled: Record<BuiltinKey, boolean>;
   transportMode: "zone" | "trip";
   trip: TripInput;
+  labor: LaborInput;
   custom: CustomLine[];
 }
 
@@ -79,7 +94,8 @@ export const DEFAULT_STATE: CalcState = {
   utilitiesPerKg: 0.043,
   labelsPerKg: 0,
   zonePerKg: 0.05,
-  enabled: { patata: true, bolsa: true, caja: false, luz: true, etiquetas: false, transporte: false },
+  enabled: { patata: true, bolsa: true, caja: false, luz: true, etiquetas: false, mano: false, transporte: false },
+  labor: { hourCost: 12, ourMinPerKg: 1.5, homeMinPerKg: 6, homePurchasePerKg: 0.7, homeWastePct: 15 },
   transportMode: "zone",
   trip: {
     carrier: false,
@@ -152,9 +168,45 @@ export function builtinPerKg(state: CalcState, key: BuiltinKey): number {
       return state.utilitiesPerKg;
     case "etiquetas":
       return state.labelsPerKg;
+    case "mano":
+      return finite((state.labor.ourMinPerKg / 60) * state.labor.hourCost);
     case "transporte":
       return transportPerKg(state);
   }
+}
+
+export interface HomeComparison {
+  /** Patata que paga el cliente por cada kilo ya pelado (incluida la que se pierde en la merma). */
+  potato: number;
+  /** De lo anterior, lo que se va en merma. */
+  waste: number;
+  /** Su tiempo (o el de su trabajador) pelando y cortando. */
+  labor: number;
+  total: number;
+  /** Lo que ahorra por kilo comprándonos a `price`. Negativo = le sale más caro con nosotros. */
+  savingPerKg: number;
+  savingPerBag: number;
+  savingWeek: number;
+  savingMonth: number;
+}
+
+/** Coste real por kilo para el cliente si lo prepara él en casa, frente a nuestro precio. Sin cifras internas nuestras. */
+export function homeComparison(state: CalcState, price = state.price): HomeComparison {
+  const { labor } = state;
+  const wasteShare = Math.min(0.95, Math.max(0, labor.homeWastePct / 100));
+  const potato = finite(labor.homePurchasePerKg / (1 - wasteShare));
+  const total = potato + finite((labor.homeMinPerKg / 60) * labor.hourCost);
+  const savingPerKg = total - price;
+  return {
+    potato,
+    waste: potato - labor.homePurchasePerKg,
+    labor: total - potato,
+    total,
+    savingPerKg,
+    savingPerBag: savingPerKg * state.bagKg,
+    savingWeek: savingPerKg * state.kg,
+    savingMonth: savingPerKg * state.kg * WEEKS_PER_MONTH,
+  };
 }
 
 export function customPerKg(state: CalcState, line: CustomLine): number {
@@ -240,6 +292,12 @@ export function normalizeState(raw: unknown): CalcState {
   if (input.enabled && typeof input.enabled === "object")
     for (const key of Object.keys(base.enabled) as BuiltinKey[])
       if (typeof input.enabled[key] === "boolean") base.enabled[key] = input.enabled[key];
+  if (input.labor && typeof input.labor === "object") {
+    const labor = input.labor as Partial<LaborInput>;
+    for (const key of ["hourCost", "ourMinPerKg", "homeMinPerKg", "homePurchasePerKg", "homeWastePct"] as const)
+      base.labor[key] = num(labor[key], base.labor[key]);
+    if (base.labor.homeWastePct >= 100) base.labor.homeWastePct = DEFAULT_STATE.labor.homeWastePct;
+  }
   if (input.qtyUnit === "kg" || input.qtyUnit === "bag") base.qtyUnit = input.qtyUnit;
   if (input.transportMode === "zone" || input.transportMode === "trip") base.transportMode = input.transportMode;
   if (input.trip && typeof input.trip === "object") {

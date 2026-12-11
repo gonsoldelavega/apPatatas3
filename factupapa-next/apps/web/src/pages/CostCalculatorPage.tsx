@@ -7,6 +7,7 @@ import {
   VEHICLES,
   builtinPerKg,
   customPerKg,
+  homeComparison,
   priceForMargin,
   quote,
   roundCents,
@@ -14,6 +15,7 @@ import {
   type BuiltinKey,
   type CalcState,
   type CustomLine,
+  type LaborInput,
   type TripInput,
   type VehicleKey,
 } from "../calculator/cost-calc";
@@ -33,9 +35,10 @@ const BUILTIN_LABELS: Record<BuiltinKey, string> = {
   caja: "Caja de cartón",
   luz: "Luz y agua",
   etiquetas: "Etiquetas",
+  mano: "Mano de obra",
   transporte: "Transporte / entrega",
 };
-const BUILTIN_ORDER: BuiltinKey[] = ["patata", "bolsa", "caja", "luz", "etiquetas", "transporte"];
+const BUILTIN_ORDER: BuiltinKey[] = ["patata", "bolsa", "caja", "luz", "etiquetas", "mano", "transporte"];
 
 function Cost({ label, sub, perKg, on, onToggle, children, onRemove }: {
   label: string;
@@ -74,6 +77,7 @@ export function CostCalculatorPage() {
 
   const patch = (changes: Partial<CalcState>) => setState((current) => ({ ...current, ...changes }));
   const patchTrip = (changes: Partial<TripInput>) => setState((current) => ({ ...current, trip: { ...current.trip, ...changes } }));
+  const patchLabor = (changes: Partial<LaborInput>) => setState((current) => ({ ...current, labor: { ...current.labor, ...changes } }));
   const toggle = (key: BuiltinKey, on: boolean) => setState((current) => ({ ...current, enabled: { ...current.enabled, [key]: on } }));
   const patchLine = (id: string, changes: Partial<CustomLine>) =>
     setState((current) => ({ ...current, custom: current.custom.map((line) => (line.id === id ? { ...line, ...changes } : line)) }));
@@ -82,6 +86,7 @@ export function CostCalculatorPage() {
   const wanted = priceForMargin(state);
   const wantedQuote = quote(state, wanted);
   const trip = tripBreakdown(state.trip);
+  const home = homeComparison(state);
 
   const unitStep = (line: CustomLine) => (line.unit === "week" ? 5 : 0.01);
 
@@ -175,6 +180,13 @@ export function CostCalculatorPage() {
             return (
               <Cost key={key} label={BUILTIN_LABELS[key]} perKg={perKg} on={on} onToggle={(v) => toggle(key, v)}>
                 <NumberStepper label="Luz y agua" unit="€/kg" value={state.utilitiesPerKg} step={0.005} onChange={(utilitiesPerKg) => patch({ utilitiesPerKg })} />
+              </Cost>
+            );
+          if (key === "mano")
+            return (
+              <Cost key={key} label={BUILTIN_LABELS[key]} sub={on ? undefined : "Desmarcado: no cuento mi tiempo"} perKg={perKg} on={on} onToggle={(v) => toggle(key, v)}>
+                <NumberStepper label="Coste del trabajador" unit="€/h" value={state.labor.hourCost} step={0.5} hint="Con seguridad social incluida." onChange={(hourCost) => patchLabor({ hourCost })} />
+                <NumberStepper label="Tiempo en preparar 1 kg" unit="min/kg" value={state.labor.ourMinPerKg} step={0.25} hint="Pelar, cortar y envasar con tu máquina." onChange={(ourMinPerKg) => patchLabor({ ourMinPerKg })} />
               </Cost>
             );
           if (key === "etiquetas")
@@ -365,6 +377,33 @@ export function CostCalculatorPage() {
             Usar este precio arriba
           </button>
         </div>
+      </section>
+
+      <section className="calc-card" aria-labelledby="calc-home">
+        <h2 id="calc-home">5 · Para enseñar al cliente</h2>
+        <p className="calc-note">Lo que le cuesta cada kilo si pela y corta la patata él mismo, frente a tu precio. No muestra tus costes.</p>
+        <NumberStepper label="Patata que compra (sin pelar)" unit="€/kg" value={state.labor.homePurchasePerKg} step={0.05} onChange={(homePurchasePerKg) => patchLabor({ homePurchasePerKg })} />
+        <NumberStepper label="Merma al pelar en su cocina" unit="%" value={state.labor.homeWastePct} step={1} onChange={(homeWastePct) => patchLabor({ homeWastePct: Math.min(homeWastePct, 95) })} />
+        <NumberStepper label="Coste de su trabajador" unit="€/h" value={state.labor.hourCost} step={0.5} onChange={(hourCost) => patchLabor({ hourCost })} />
+        <NumberStepper label="Tiempo que tarda en preparar 1 kg" unit="min/kg" value={state.labor.homeMinPerKg} step={0.5} hint="Pelar, lavar y cortar a mano." onChange={(homeMinPerKg) => patchLabor({ homeMinPerKg })} />
+        <table className="calc-table calc-home">
+          <thead>
+            <tr><th scope="col">Por cada kilo listo para freír</th><th scope="col">Importe</th></tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">Patata comprada</th><td>{eur3(state.labor.homePurchasePerKg)}</td></tr>
+            <tr><th scope="row">Merma ({number.format(state.labor.homeWastePct)} % se tira)</th><td>{eur3(home.waste)}</td></tr>
+            <tr><th scope="row">Su trabajador ({number.format(state.labor.homeMinPerKg)} min)</th><td>{eur3(home.labor)}</td></tr>
+            <tr className="calc-table__total"><th scope="row">Le sale hacerlo en casa</th><td>{eur3(home.total)}</td></tr>
+            <tr><th scope="row">Tu precio, ya pelada y envasada</th><td>{eur3(state.price)}</td></tr>
+          </tbody>
+        </table>
+        <p className={home.savingPerKg < 0 ? "calc-verdict calc-verdict--loss" : "calc-verdict"}>
+          {home.savingPerKg < 0
+            ? `Con estos datos le sale más barato hacerlo él: ${eur3(-home.savingPerKg)}/kg menos.`
+            : `Ahorra ${eur3(home.savingPerKg)}/kg: ${eur(home.savingPerBag)} por bolsa, ${eur(home.savingWeek)} a la semana y ${eur(home.savingMonth)} al mes.`}
+        </p>
+        <small className="calc-note">Todo sin IVA. Ajusta la merma y los minutos a lo que te cuente el cliente.</small>
       </section>
 
       <section className="calc-card" aria-labelledby="calc-saved">
