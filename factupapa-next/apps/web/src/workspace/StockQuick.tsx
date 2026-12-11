@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Package, Refrigerator } from "lucide-react";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { FRIDGE_LOCATIONS, potatoApi, type FridgeLocation } from "../api/services";
 import { Button } from "../ui/Button";
 import { formatQuantity } from "../utils/format";
@@ -24,6 +24,8 @@ export function StockQuick() {
   const [mode, setMode] = useState<"add" | "set">("add");
   const [location, setLocation] = useState<FridgeLocation>("local");
   const [saved, setSaved] = useState<string | null>(null);
+  const [detail, setDetail] = useState<"local" | "garage" | "total" | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
 
   const selected = items.find((item) => item.productId === productId) ?? items[0];
   const perBag = Number(selected?.unitsPerPackage ?? 0);
@@ -107,21 +109,70 @@ export function StockQuick() {
         ) : (
           <>
             <div className="stock-quick__figures">
-              <div>
-                <small>Nevera del local</small>
-                <strong>{formatQuantity(overview.data!.fridgeLocalKg)} kg</strong>
-              </div>
-              <div>
-                <small>Nevera del garaje</small>
-                <strong>{formatQuantity(overview.data!.fridgeGarageKg)} kg</strong>
-              </div>
-              <div>
-                <small>Total hecho</small>
-                <strong>{formatQuantity(overview.data!.fridgeKg)} kg</strong>
-              </div>
+              {(
+                [
+                  ["local", "Nevera del local", overview.data!.fridgeLocalKg],
+                  ["garage", "Nevera del garaje", overview.data!.fridgeGarageKg],
+                  ["total", "Total hecho", overview.data!.fridgeKg],
+                ] as const
+              ).map(([id, label, kg]) => (
+                <button
+                  key={id}
+                  type="button"
+                  className="stock-quick__figure"
+                  aria-expanded={detail === id}
+                  onClick={() => setDetail(detail === id ? null : id)}
+                >
+                  <small>{label}</small>
+                  <strong>{formatQuantity(kg)} kg</strong>
+                  <span className="stock-quick__more">{detail === id ? "Ocultar ▲" : "Ver detalle ▼"}</span>
+                </button>
+              ))}
             </div>
+            {detail && (
+              <ul className="stock-quick__detail" aria-label="Detalle por variedad">
+                {items
+                  .map((item) => {
+                    const local = Number(item.fridgeLocalQuantity ?? 0);
+                    const garage = Number(item.fridgeGarageQuantity ?? 0);
+                    const kg = detail === "local" ? local : detail === "garage" ? garage : local + garage;
+                    return { item, local, garage, kg };
+                  })
+                  .filter((row) => row.kg > 0)
+                  .sort((a, b) => b.kg - a.kg)
+                  .map(({ item, local, garage, kg }) => (
+                    <li key={item.productId}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setProductId(item.productId);
+                          if (detail !== "total") setLocation(detail);
+                          setMode("set");
+                          setUnit("kg");
+                          setAmount(String(kg).replace(".", ","));
+                          formRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+                        }}
+                      >
+                        <span>
+                          <b>{item.name}</b>
+                          {detail === "total" && (
+                            <small>
+                              local {formatQuantity(String(local))} · garaje {formatQuantity(String(garage))}
+                            </small>
+                          )}
+                        </span>
+                        <strong>{formatQuantity(String(kg))} kg</strong>
+                        <em>Editar</em>
+                      </button>
+                    </li>
+                  ))}
+                {items.every((item) => Number(item.fridgeLocalQuantity ?? 0) + Number(item.fridgeGarageQuantity ?? 0) === 0) && (
+                  <li className="form-hint">No hay variedades en la nevera.</li>
+                )}
+              </ul>
+            )}
             {items.length > 0 && (
-              <form className="stock-quick__form" onSubmit={submit(() => saveFridge.mutate(), fridgeValid)}>
+              <form ref={formRef} className="stock-quick__form" onSubmit={submit(() => saveFridge.mutate(), fridgeValid)}>
                 <label>
                   <span>Producto</span>
                   <select value={selected?.productId ?? ""} onChange={(event) => setProductId(event.target.value)}>
