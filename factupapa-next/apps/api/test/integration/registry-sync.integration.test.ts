@@ -288,7 +288,7 @@ test("los resultados de la gestoría del Registro (filas IMPUESTO) llenan Gestor
       { m: "303", q: 3, est: 0, filed: null },
     ]);
     const second = await finance.syncPurchaseRegistry(owner);
-    assert.equal(second.taxSettlements, 0, "repetir no cambia nada");
+    assert.equal(second.taxSettlements ?? 0, 0, "repetir no cambia nada");
   } finally {
     globalThis.fetch = (async () => new Response(registry, { status: 200, headers: { "content-type": "text/csv" } })) as typeof fetch;
   }

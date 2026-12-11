@@ -517,7 +517,7 @@ export class FinanceService {
         );
         taxSettlements += saved.rowCount ?? 0;
       }
-      return { fetched: purchases.length, imported, skipped, drafts, paid, incomplete, taxSettlements };
+      return { fetched: purchases.length, imported, skipped, drafts, paid, incomplete, ...(taxSettlements > 0 ? { taxSettlements } : {}) };
     });
   }
 
