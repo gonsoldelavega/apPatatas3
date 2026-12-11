@@ -6,7 +6,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const dir = path.join(__dirname, "..");
-const code = fs.readFileSync(path.join(dir, "Code.gs"), "utf8") + "\n" + fs.readFileSync(path.join(dir, "ClaudeLoop.gs"), "utf8");
+const code = fs.readFileSync(path.join(dir, "Code.gs"), "utf8") + "\n" + fs.readFileSync(path.join(dir, "ClaudeLoop.gs"), "utf8") + "\n" + fs.readFileSync(path.join(dir, "Reorganizar.gs"), "utf8");
 const pad = (n) => String(n).padStart(2, "0");
 const context = vm.createContext({
   console: { log() {}, error() {} },
@@ -18,7 +18,7 @@ const context = vm.createContext({
   Logger: { log() {} },
   Utilities: { formatDate: (d, tz, f) => (f === "yyyy-MM-dd" ? `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` : `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`) },
 });
-vm.runInContext(code + "\nthis.api = { sanitizeInvoiceNumber_, isDuplicateInvoice_, rememberInvoice_, normalizeDateKey_, extractPurchaseInvoiceData_, solveAmounts_, validNif_, isOwnNif_, parseGestoriaResultEmail_ };", context);
+vm.runInContext(code + "\nthis.api = { sanitizeInvoiceNumber_, isDuplicateInvoice_, rememberInvoice_, normalizeDateKey_, extractPurchaseInvoiceData_, solveAmounts_, validNif_, isOwnNif_, parseGestoriaResultEmail_, classifyRootFile_, classifyBusinessLooseFile_ };", context);
 const api = context.api;
 const read = (text, name) => api.extractPurchaseInvoiceData_(text, name);
 
@@ -105,4 +105,27 @@ test("correo de resultados 1T: importe con cifra y fecha de domiciliación", () 
   const body = "correspondientes al 1T2026:\n   Modelo 303 (IVA): Resultado negativo, solo se requiere presentación.\n   Modelo 130 (IRPF): Resultado a ingresar de 241,15€.\n";
   const parsed = api.parseGestoriaResultEmail_("RESULTADOS 1T2026", body);
   assert.equal(parsed.models.find((m) => m.model === "130").amount, 241.15);
+});
+
+test("reorden de Drive: lo suelto del negocio va a NEGOCIO y lo demas a PERSONAL", () => {
+  const area = (name) => api.classifyRootFile_(name).area;
+  assert.equal(area("factura-FAC_2026-169.pdf"), "NEGOCIO");
+  assert.equal(area("INVOICE_INV76_07Jul2026_2007PM.pdf"), "NEGOCIO");
+  assert.equal(area("COMPRAS_05_MAYO.zip"), "NEGOCIO");
+  assert.equal(area("FV006-000001767-24072026.pdf"), "NEGOCIO");
+  assert.equal(area("Clientes y precios margen y reparto entre socios"), "NEGOCIO");
+  assert.equal(area("Finanzas familiares Nando"), "PERSONAL");
+  assert.equal(area("msgstore.db.crypt14"), "PERSONAL");
+  assert.equal(area("3534E6C8-7C3B-4F0F-826D-CE0F29023202.jpg"), "PERSONAL");
+  assert.equal(area("Último análisis: 9 oct 2026, 13:39:08.pdf"), "PERSONAL");
+  assert.equal(api.classifyRootFile_("COMPRAS_05_MAYO.zip").sub, "02_COMPRAS");
+});
+
+test("reorden de Drive: backups y sueltos salen del primer nivel de NEGOCIO sin tocar el registro maestro", () => {
+  assert.equal(api.classifyBusinessLooseFile_("Facturas correo 2026-11-24"), "90_BACKUPS_Y_REGISTROS_ANTIGUOS");
+  assert.equal(api.classifyBusinessLooseFile_("BACKUP_REGISTRO_MAESTRO_2026-09-06_PRE_REPARACION_FACTUPAPA"), "90_BACKUPS_Y_REGISTROS_ANTIGUOS");
+  assert.equal(api.classifyBusinessLooseFile_("Gonsol de la Vega - Registro maestro"), "");
+  assert.equal(api.classifyBusinessLooseFile_("Gonsol Drive Organizer"), "");
+  assert.equal(api.classifyBusinessLooseFile_("Frutgaycaz 25 abr 2026.pdf"), "__INBOX__");
+  assert.equal(api.classifyBusinessLooseFile_("Justificante presentación.pdf"), "05_IMPUESTOS_Y_GESTORIA");
 });

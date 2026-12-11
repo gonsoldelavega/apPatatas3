@@ -404,6 +404,12 @@ function writeAgentLog_(log) {
 }
 
 function processPurchaseInvoicesDailyCore_(log) {
+  // Reorden de Drive (NEGOCIO / PERSONAL): solo si CONFIG tiene REORDENAR_DRIVE = SI; se hace una vez y marca HECHO.
+  try {
+    reorganizeDriveIfRequested_();
+  } catch (error) {
+    console.error('Reorden de Drive fallo (se continua con las facturas): ' + error);
+  }
   // Primero trae las facturas nuevas que hayan llegado por email (GAYCA);
   // despues se procesan junto con las escaneadas, por el mismo flujo.
   try {
