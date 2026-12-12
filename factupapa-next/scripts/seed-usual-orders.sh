@@ -37,3 +37,4 @@ with matches as (
 select 'APUNTADO '||pattern||' -> '||legal_name from done;
 select 'DUDOSO '||w.pattern||': '||count(m.id)||' coincidencias' from wanted w left join contacts m on (m.legal_name ~* w.pattern or coalesce(m.trade_name,'') ~* w.pattern) and m.kind in ('customer','both') and m.is_active group by w.pattern having count(m.id) <> 1;
 SQL
+# lanzado 2026-12-12
