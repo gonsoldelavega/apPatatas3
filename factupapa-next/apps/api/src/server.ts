@@ -194,6 +194,9 @@ const server = createApp({
       : {}),
   },
   routes: [
+    // Portal de pedidos (va primero: su sesión es propia): rutas del cliente (/portal/*, sesión propia) y del equipo (/portal-admin/*).
+    createPortalRoutes(portal),
+    createPortalAdminRoutes(auth, portal, ordersService),
     createTeamRoutes(auth, new TeamService(database.pool)),
     createGmailRoutes(auth, gmail, finance, config.authCookieSecure),
     ...(googleExporter ? [createGoogleExportRoutes(auth, googleExporter)] : []),
@@ -220,9 +223,6 @@ const server = createApp({
       orders: ordersService,
       ledger: new LedgerService(database.pool),
     }),
-    // Portal de pedidos: rutas del cliente (/portal/*, sesión propia) y del equipo (/portal-admin/*).
-    createPortalRoutes(portal),
-    createPortalAdminRoutes(auth, portal, ordersService),
     // Ficha de la empresa (solo maestro): solo atiende /company/profile.
     createCompanyRoutes(auth, new CompanyService(database.pool)),
     ...(driveLibrary ? [createDriveRoutes(auth, driveLibrary)] : []),
