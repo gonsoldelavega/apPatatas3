@@ -76,6 +76,8 @@ export async function enforceRoleAccess(options: {
     const [found] = await documents.find(identity, kind, [id]);
     if (!found || !visibleDocument(found.issueDate, historyFrom)) throw new HttpError("not_found", 404);
     if (mode === "edit" && found.status !== "draft") throw new HttpError("forbidden", 403);
+    // "lines": borrador o emitida; el servicio rechaza además pagadas/canceladas.
+    if (mode === "lines" && found.status !== "draft" && found.status !== "issued") throw new HttpError("forbidden", 403);
   }
 
   if (decision.body) {

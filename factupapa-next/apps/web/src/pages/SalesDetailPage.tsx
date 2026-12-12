@@ -421,6 +421,8 @@ export function SalesDetailPage() {
   const invoiceItem = invoice ? (item as Invoice) : null;
   // Un socio solo puede editar borradores (la API también lo exige).
   const editable = item.status === "draft" || (item.status === "issued" && !partner);
+  // Un socio también puede añadir y quitar líneas de una factura emitida (no editar sus datos ni borrarla).
+  const linesEditable = editable || (invoice && partner && item.status === "issued");
   const canPrintNote = !invoice && (item.status === "issued" || item.status === "invoiced");
   return (
     <div className="page detail-page sales-detail">
@@ -554,15 +556,15 @@ export function SalesDetailPage() {
             </span>
             <span className="sales-line__amount">
               <strong>{formatMoney(invoice ? line.lineTotal : line.lineSubtotal)}</strong>
-              {editable && (
+              {linesEditable && (
                 <>
-                <button type="button" aria-label={`Editar ${line.description}`} onClick={() => {
+                {editable && <button type="button" aria-label={`Editar ${line.description}`} onClick={() => {
                   setEditingLineId(line.id);
                   setEditProductId(line.productId ?? "");
                   setEditQuantity(line.quantity);
                   setEditUnitPrice(line.unitPrice);
                   setEditDeliveryDate(line.deliveryDate ?? "");
-                }}><Pencil /></button>
+                }}><Pencil /></button>}
                 <button
                   type="button"
                   aria-label={`Eliminar ${line.description}`}
@@ -641,9 +643,9 @@ export function SalesDetailPage() {
           )}
         </section>
       )}
-      {editable && (
+      {linesEditable && (
         <>
-          {invoiceItem && (
+          {editable && invoiceItem && (
             <section className="form-card" id="invoice-edit">
               <h2>Datos de la factura</h2>
               <div className="form-grid">
@@ -752,7 +754,7 @@ export function SalesDetailPage() {
               </Button>
             </section>
           )}
-          {!invoice && (
+          {editable && !invoice && (
             <section className="form-card" id="note-edit">
               <h2>Datos del albarán</h2>
               <Field

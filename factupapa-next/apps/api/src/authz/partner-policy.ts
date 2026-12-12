@@ -32,7 +32,7 @@ export type PartnerDecision =
       /** Si es true, la petición se deniega con "forbidden" (periodo no permitido). */
       periodDenied?: boolean;
       /** Documento sobre el que actúa la petición (se comprueba contra la base de datos). */
-      document?: { kind: DocumentKind; id: string; mode: "read" | "edit" };
+      document?: { kind: DocumentKind; id: string; mode: "read" | "edit" | "lines" };
       /** Comprobación sobre el cuerpo JSON de la petición. */
       body?: PartnerBodyCheck;
     };
@@ -84,7 +84,7 @@ const listClamped = (_m: RegExpMatchArray, query: URLSearchParams, c: Context): 
   query: { from: clampFrom(query.get("from"), c.historyFrom) },
 });
 const doc =
-  (kind: DocumentKind, mode: "read" | "edit") =>
+  (kind: DocumentKind, mode: "read" | "edit" | "lines") =>
   (match: RegExpMatchArray): PartnerDecision => ({
     allowed: true,
     document: { kind, id: (match[1] as string).toLowerCase(), mode },
@@ -134,8 +134,11 @@ const rules: Rule[] = [
   { methods: ["POST"], pattern: /^\/invoices$/, decide: bodyCheck("invoice_create") },
   { methods: ["POST"], pattern: /^\/invoices\/from-delivery-notes$/, decide: bodyCheck("invoice_from_delivery_notes") },
   { methods: ["PATCH"], pattern: new RegExp(`^/invoices/(${UUID})$`), decide: doc("invoice", "edit") },
-  { methods: ["POST"], pattern: new RegExp(`^/invoices/(${UUID})/(?:issue|lines)$`), decide: doc("invoice", "edit") },
-  { methods: ["PATCH", "DELETE"], pattern: new RegExp(`^/invoices/(${UUID})/lines/[^/]+$`), decide: doc("invoice", "edit") },
+  { methods: ["POST"], pattern: new RegExp(`^/invoices/(${UUID})/issue$`), decide: doc("invoice", "edit") },
+  // Añadir/quitar líneas también en facturas ya emitidas (no pagadas ni canceladas); nunca borrar la factura.
+  { methods: ["POST"], pattern: new RegExp(`^/invoices/(${UUID})/lines$`), decide: doc("invoice", "lines") },
+  { methods: ["DELETE"], pattern: new RegExp(`^/invoices/(${UUID})/lines/[^/]+$`), decide: doc("invoice", "lines") },
+  { methods: ["PATCH"], pattern: new RegExp(`^/invoices/(${UUID})/lines/[^/]+$`), decide: doc("invoice", "edit") },
   // ── Albaranes ──────────────────────────────────────────────────────────────
   { methods: GET, pattern: /^\/delivery-notes$/, decide: listClamped },
   { methods: GET, pattern: /^\/delivery-notes\/number-preview$/, decide: () => plain },

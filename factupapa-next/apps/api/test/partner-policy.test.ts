@@ -217,6 +217,12 @@ test("la gráfica mensual solo muestra meses desde el corte", () => {
 test("las ediciones y la creación piden comprobación de documento o de cuerpo", () => {
   const edit = evaluate("PATCH", `/invoices/${id}`);
   assert.deepEqual(edit.allowed && edit.document, { kind: "invoice", id, mode: "edit" });
+  const addLine = evaluate("POST", `/invoices/${id}/lines`);
+  assert.deepEqual(addLine.allowed && addLine.document, { kind: "invoice", id, mode: "lines" });
+  const delLine = evaluate("DELETE", `/invoices/${id}/lines/${id}`);
+  assert.deepEqual(delLine.allowed && delLine.document, { kind: "invoice", id, mode: "lines" });
+  assert.equal(evaluate("PATCH", `/invoices/${id}/lines/${id}`).allowed && (evaluate("PATCH", `/invoices/${id}/lines/${id}`) as { document?: { mode: string } }).document?.mode, "edit");
+  assert.equal(evaluate("DELETE", `/invoices/${id}`).allowed, false, "un socio nunca borra facturas");
   const read = evaluate("GET", `/delivery-notes/${id}/pdf`);
   assert.deepEqual(read.allowed && read.document, { kind: "delivery_note", id, mode: "read" });
   const create = evaluate("POST", "/invoices");
