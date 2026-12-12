@@ -72,4 +72,6 @@ jobs:
 
       - name: Push a Apps Script
         working-directory: apps-script/gonsol-drive-organizer
-        run: clasp push --force
+        run: |
+          clasp push --force 2>&1 | tee push.log
+          if grep -q "Push failed" push.log; then echo "::error::clasp push fallo (credenciales de Google caducadas?)"; exit 1; fi
