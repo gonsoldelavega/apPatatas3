@@ -389,7 +389,10 @@ test("el socio NO puede anular, borrar, cobrar, editar emitidos ni facturar alba
   assert.equal((await call("POST", `/invoices/${newInvoiceId}/cancel`, partnerToken)).status, 403);
   assert.equal((await call("POST", `/invoices/${newInvoiceId}/payments`, partnerToken, { amount: "1", paidOn: "2026-11-20", method: "cash" })).status, 403);
   assert.equal((await call("PATCH", `/invoices/${newInvoiceId}`, partnerToken, { notes: "cambio" })).status, 403, "factura emitida: no editable");
-  assert.equal((await call("POST", `/invoices/${newInvoiceId}/lines`, partnerToken, { productId, quantity: "1" })).status, 403);
+  // Regla acordada: un socio SÍ puede añadir y quitar líneas de una factura emitida, pero no editar sus datos ni sus líneas, ni borrarla.
+  assert.notEqual((await call("POST", `/invoices/${newInvoiceId}/lines`, partnerToken, { productId, quantity: "1" })).status, 403, "añadir líneas está permitido");
+  assert.equal((await call("PATCH", `/invoices/${newInvoiceId}/lines/00000000-0000-4000-8000-000000000001`, partnerToken, { quantity: "2" })).status, 403, "editar una línea emitida: no");
+  assert.equal((await call("DELETE", `/invoices/${newInvoiceId}`, partnerToken)).status, 403, "borrar la factura: nunca");
   assert.equal((await call("DELETE", `/delivery-notes/${newNoteId}`, partnerToken)).status, 403);
   assert.equal((await call("POST", `/delivery-notes/${newNoteId}/cancel`, partnerToken)).status, 403);
   assert.equal((await call("POST", "/delivery-notes/from-last", partnerToken, { contactId: customerId })).status, 403);
