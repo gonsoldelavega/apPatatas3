@@ -179,6 +179,13 @@ jobs:
         shell: bash
         run: bash factupapa-next/scripts/seed-usual-orders.sh "${GITHUB_WORKSPACE}"
 
+      - name: Report investment purchases
+        if: >-
+          github.event_name == 'push' &&
+          contains(github.event.head_commit.message, '[report-investments]')
+        shell: bash
+        run: bash factupapa-next/scripts/report-investments.sh "${GITHUB_WORKSPACE}"
+
       - name: Report ledger duplicates
         if: >-
           github.event_name == 'push' &&

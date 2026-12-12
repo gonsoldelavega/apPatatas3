@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { SessionIdentity } from "../src/auth/repository.js";
 import { createRegistryAutoSync, type RegistrySyncTarget } from "../src/finance/registry-auto-sync.js";
-import { isDateLikeInvoiceNumber, isGeneratedByNext, isSuspiciousRegistryRow, type RegistrySyncResult } from "../src/finance/service.js";
+import { isDateLikeInvoiceNumber, isGeneratedByNext, isInvestmentRow, isSuspiciousRegistryRow, type RegistrySyncResult } from "../src/finance/service.js";
 
 const row = (reviewed: string) => {
   const cells = Array.from({ length: 22 }, () => "");
@@ -77,4 +77,13 @@ test("una fecha no vale como número de factura", () => {
     assert.equal(isSuspiciousRegistryRow(d, "GAYCA"), true);
   }
   for (const n of ["26006812", "FV006-00001774", "02/060891", "006/0002.619", null]) assert.equal(isDateLikeInvoiceNumber(n), false);
+});
+
+test("maquinaria e inversiones se quedan en el Registro y Drive, pero no entran en la app", () => {
+  const withCategory = (category: string) => Object.assign(new Array<string>(22).fill(""), { 8: category });
+  assert.equal(isInvestmentRow(withCategory("Inversión maquinaria")), true);
+  assert.equal(isInvestmentRow(withCategory("Maquinaria / recambios")), true);
+  assert.equal(isInvestmentRow(withCategory("Inmovilizado")), true);
+  assert.equal(isInvestmentRow(withCategory("mercancia")), false);
+  assert.equal(isInvestmentRow(withCategory("Combustible")), false);
 });

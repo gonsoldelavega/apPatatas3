@@ -117,6 +117,13 @@ const registryDate = (value: unknown) => {
     return `${spanish[3]}-${spanish[2]!.padStart(2, "0")}-${spanish[1]!.padStart(2, "0")}`;
   return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : null;
 };
+/**
+ * Bienes de inversión (maquinaria, equipos…): su control económico va por otra línea. Siguen en el Registro maestro y en
+ * Drive para la gestoría y la desgravación, pero NO entran en la app (ni gastos, ni balance, ni estimación fiscal).
+ * Se marca con la categoría del Registro: «Inversión…», «Maquinaria…» o «Inmovilizado».
+ */
+export const isInvestmentRow = (row: string[]): boolean => /inversi[oó]n|maquinaria|inmovilizado/i.test(registryText(row[8]));
+
 /** Filas que la propia app exportó al Registro: no se vuelven a importar. */
 export const isGeneratedByNext = (row: string[]): boolean =>
   /^Generado autom[aá]ticamente desde FactuPapa/i.test(registryText(row[20]));
@@ -299,7 +306,7 @@ export class FinanceService {
     }
 
     const purchases = rows.filter(
-      (row) => registryText(row[2]).toUpperCase() === "COMPRA",
+      (row) => registryText(row[2]).toUpperCase() === "COMPRA" && !isInvestmentRow(row),
     );
     return withTenantTransaction(this.pool, i, async (client) => {
       // Una sola importación a la vez por empresa: dos a la vez (arranque + otra, o el botón de Gastos) no se
