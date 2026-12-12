@@ -6,7 +6,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const dir = path.join(__dirname, "..");
-const code = fs.readFileSync(path.join(dir, "Code.gs"), "utf8") + "\n" + fs.readFileSync(path.join(dir, "ClaudeLoop.gs"), "utf8") + "\n" + fs.readFileSync(path.join(dir, "Reorganizar.gs"), "utf8");
+const code = fs.readFileSync(path.join(dir, "Code.gs"), "utf8") + "\n" + fs.readFileSync(path.join(dir, "ClaudeLoop.gs"), "utf8") + "\n" + fs.readFileSync(path.join(dir, "Reorganizar.gs"), "utf8") + "\n" + fs.readFileSync(path.join(dir, "Inversiones.gs"), "utf8");
 const pad = (n) => String(n).padStart(2, "0");
 const context = vm.createContext({
   console: { log() {}, error() {} },
@@ -18,7 +18,7 @@ const context = vm.createContext({
   Logger: { log() {} },
   Utilities: { formatDate: (d, tz, f) => (f === "yyyy-MM-dd" ? `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` : `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`) },
 });
-vm.runInContext(code + "\nthis.api = { sanitizeInvoiceNumber_, isDuplicateInvoice_, rememberInvoice_, normalizeDateKey_, extractPurchaseInvoiceData_, solveAmounts_, validNif_, isOwnNif_, parseGestoriaResultEmail_, classifyRootFile_, classifyBusinessLooseFile_ };", context);
+vm.runInContext(code + "\nthis.api = { sanitizeInvoiceNumber_, isDuplicateInvoice_, rememberInvoice_, normalizeDateKey_, extractPurchaseInvoiceData_, solveAmounts_, validNif_, isOwnNif_, parseGestoriaResultEmail_, classifyRootFile_, classifyBusinessLooseFile_, buildInvestmentRows_, investmentSummaryText_, extractDriveId_ };", context);
 const api = context.api;
 const read = (text, name) => api.extractPurchaseInvoiceData_(text, name);
 
@@ -128,4 +128,17 @@ test("reorden de Drive: backups y sueltos salen del primer nivel de NEGOCIO sin 
   assert.equal(api.classifyBusinessLooseFile_("Gonsol Drive Organizer"), "");
   assert.equal(api.classifyBusinessLooseFile_("Frutgaycaz 25 abr 2026.pdf"), "__INBOX__");
   assert.equal(api.classifyBusinessLooseFile_("Justificante presentación.pdf"), "05_IMPUESTOS_Y_GESTORIA");
+});
+
+test("Inversiones: filtra maquinaria, conserva anos de amortizacion y notas, y agrupa por trimestre", () => {
+  const reg = (num, prov, cat, base, iva, tot, tri, notas) => { const r = new Array(22).fill(""); r[0] = "2026-10-23"; r[2] = "COMPRA"; r[4] = num; r[5] = prov; r[7] = "Peladora"; r[8] = cat; r[9] = base; r[11] = iva; r[12] = tot; r[13] = "Pagado"; r[16] = tri; r[17] = 2026; r[18] = "https://drive.google.com/file/d/ABCDEFGHIJKLMNOPQRS/view"; r[19] = "f.pdf"; r[21] = notas; return r; };
+  const existing = [["", "00001931", "Melero", "", 0, 0, 0, "", "", "", "", 10, "", "nota mia"]];
+  const out = api.buildInvestmentRows_([reg("00001931", "Melero", "Inversi\u00f3n maquinaria", 3210, 674.1, 3884.1, "T4", "x"), reg("A1", "Gayca", "Mercader\u00eda", 10, 0.4, 10.4, "T4", ""), reg("00002114", "Melero", "Maquinaria / recambios", 156, 32.76, 188.76, "T4", "recambios")], existing, (d) => "d");
+  assert.equal(out.length, 2);
+  assert.equal(out[0].row[11], 10);
+  assert.equal(out[0].row[13], "nota mia");
+  assert.equal(out[1].row[13], "recambios");
+  assert.equal(out[0].quarter, 4);
+  assert.equal(api.extractDriveId_("https://drive.google.com/file/d/1Vw8ea_0WAv6j9YxxoydqbDhwlEKK1FVa/view?usp=drivesdk"), "1Vw8ea_0WAv6j9YxxoydqbDhwlEKK1FVa");
+  assert.match(api.investmentSummaryText_(out, 2026, 4), /TOTAL BASE 3366,00/);
 });

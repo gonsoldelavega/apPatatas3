@@ -410,6 +410,12 @@ function processPurchaseInvoicesDailyCore_(log) {
   } catch (error) {
     console.error('Reorden de Drive fallo (se continua con las facturas): ' + error);
   }
+  // Pestana INVERSIONES + carpeta de inversiones para la gestoria (maquinaria; no entra en la app).
+  try {
+    syncInversionesIfPossible_();
+  } catch (error) {
+    console.error('Inversiones fallo (se continua): ' + error);
+  }
   // Primero trae las facturas nuevas que hayan llegado por email (GAYCA);
   // despues se procesan junto con las escaneadas, por el mismo flujo.
   try {
