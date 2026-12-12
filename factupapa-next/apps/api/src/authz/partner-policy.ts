@@ -150,6 +150,11 @@ const rules: Rule[] = [
   // Marcar un albarán como cobrado: lo hace quien cobra, aunque no lo haya creado.
   { methods: ["POST"], pattern: new RegExp(`^/delivery-notes/${UUID}/paid$`), decide: () => plain },
   { methods: ["PATCH", "DELETE"], pattern: new RegExp(`^/delivery-notes/(${UUID})/lines/[^/]+$`), decide: doc("delivery_note", "edit") },
+  // ── Pedidos del portal de clientes: los socios los ven y los confirman o rechazan. ──
+  // La gestión de accesos y contraseñas de clientes (/portal-admin/contacts/...) es solo del maestro.
+  { methods: GET, pattern: /^\/portal-admin\/orders$/, decide: () => plain },
+  { methods: GET, pattern: /^\/portal-admin\/orders\/count$/, decide: () => plain },
+  { methods: ["POST"], pattern: new RegExp(`^/portal-admin/orders/${UUID}/(?:confirm|reject)$`), decide: () => plain },
   // ── Catálogo en SOLO LECTURA (para poder elegir cliente y producto) ─────────
   { methods: GET, pattern: /^\/contacts$/, decide: () => plain },
   // Los socios pueden DAR DE ALTA clientes, proveedores y productos; no editarlos ni darlos de baja.

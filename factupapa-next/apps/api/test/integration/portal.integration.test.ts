@@ -1,0 +1,283 @@
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+import type { AddressInfo } from "node:net";
+import type { Server } from "node:http";
+import { createApp } from "../../src/app.js";
+import { bootstrapInitialAccount } from "../../src/auth/bootstrap.js";
+import { hashPassword } from "../../src/auth/password.js";
+import { AuthRepository, type SessionIdentity } from "../../src/auth/repository.js";
+import { AuthService } from "../../src/auth/service.js";
+import { createDocumentLookup } from "../../src/authz/guard.js";
+import { createDatabaseProbe, withTenantTransaction, type Database } from "../../src/database/client.js";
+import { LedgerService } from "../../src/workspace/ledger.js";
+import { NotesService } from "../../src/workspace/notes.js";
+import { NoteAttachmentsService, type AttachmentStore } from "../../src/workspace/attachments.js";
+import { OrdersService } from "../../src/workspace/orders.js";
+import { createWorkspaceRoutes } from "../../src/workspace/routes.js";
+import { createPortalAdminRoutes, createPortalRoutes } from "../../src/portal/routes.js";
+import { PortalService } from "../../src/portal/service.js";
+import { TasksService } from "../../src/workspace/tasks.js";
+
+const databaseUrl = process.env.DATABASE_URL;
+const adminUrl = process.env.DATABASE_ADMIN_URL;
+const memoryFiles = new Map<string, { body: Buffer; mimeType: string }>();
+const memoryStore: AttachmentStore = {
+  async put(key, body, mimeType) { memoryFiles.set(key, { body, mimeType }); },
+  async get(key) { const file = memoryFiles.get(key); if (!file) throw new Error("missing"); return file.body; },
+  async delete(key) { memoryFiles.delete(key); },
+};
+let api: Database;
+let admin: Database;
+let server: Server;
+let baseUrl = "";
+let ownerToken = "";
+let partnerToken = "";
+let otherToken = "";
+let customerId = "";
+let productId = "";
+let unpricedId = "";
+
+async function call(method: string, path: string, token?: string, body?: unknown): Promise<Response> {
+  return fetch(`${baseUrl}${path}`, {
+    method,
+    headers: {
+      ...(body === undefined ? {} : { "content-type": "application/json", origin: "http://integration.test" }),
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+}
+const read = async <T = any>(response: Response): Promise<T> => (await response.json()) as T;
+
+before(async () => {
+  assert.ok(databaseUrl && adminUrl);
+  admin = createDatabaseProbe(adminUrl);
+  api = createDatabaseProbe(databaseUrl);
+  await admin.pool.query("truncate table audit_events, users, companies cascade");
+  await bootstrapInitialAccount(admin.pool, {
+    companyName: "Espacio A",
+    email: "pt-owner@example.test",
+    displayName: "Irene Maestra",
+    password: "ws-integration-password-a",
+  });
+  const hash = await hashPassword("ws-integration-password-b");
+  await admin.pool.query(
+    `with c as (insert into companies(name) values ('Espacio B') returning id),
+          u as (insert into users(email, display_name, password_hash) values ('pt-other@example.test','Otra Empresa',$1) returning id)
+     insert into memberships(company_id, user_id, role) select c.id, u.id, 'owner' from c cross join u`,
+    [hash],
+  );
+  const auth = await AuthService.create({
+    repository: new AuthRepository(api.pool),
+    jwtSecret: "workspace-integration-jwt-secret-at-least-32",
+    accessTokenTtlSeconds: 900,
+    refreshTokenTtlDays: 30,
+    loginRateLimitMax: 50,
+    loginRateLimitWindowMs: 60_000,
+  });
+  const row = await admin.pool.query<{ companyId: string; userId: string }>(
+    `select m.company_id "companyId", m.user_id "userId" from memberships m join users u on u.id=m.user_id where u.email='pt-owner@example.test'`,
+  );
+  const owner: SessionIdentity = {
+    ...row.rows[0]!,
+    familyId: "00000000-0000-4000-8000-0000000000cc",
+    email: "pt-owner@example.test",
+    displayName: "Irene Maestra",
+    companyName: "Espacio A",
+    role: "owner",
+  };
+  ({ customerId, productId } = await withTenantTransaction(api.pool, owner, async (client) => {
+    const c = await client.query<{ id: string }>(
+      `insert into contacts(company_id,kind,legal_name,trade_name,tax_id,address) values($1,'customer','Bar Royal SL','Bar Royal','TEST-PT-C','{}') returning id`,
+      [owner.companyId],
+    );
+    const p = await client.query<{ id: string }>(
+      `insert into products(company_id,name,sku,unit,sale_price,tax_rate) values($1,'Patata agria','TEST-PT-P','kg',1.45,4) returning id`,
+      [owner.companyId],
+    );
+    await client.query(
+      "insert into contact_product_prices(company_id,contact_id,product_id,price) values($1,$2,$3,1.45)",
+      [owner.companyId, c.rows[0]!.id, p.rows[0]!.id],
+    );
+    const unpriced = await client.query<{ id: string }>(
+      `insert into products(company_id,name,sku,unit,sale_price,tax_rate) values($1,'Producto sin precio','TEST-PT-U','kg',9,4) returning id`,
+      [owner.companyId],
+    );
+    unpricedId = unpriced.rows[0]!.id;
+    return { customerId: c.rows[0]!.id, productId: p.rows[0]!.id };
+  }));
+  await admin.pool.query("select * from team_add_partner($1,$2,$3)", [owner.companyId, owner.userId, "pt-socio@example.test"]);
+
+  const orders = new OrdersService(api.pool);
+  const sent: unknown[] = [];
+  const portal = new PortalService(api.pool, { newOrder: async (summary) => { sent.push(summary); } });
+  Reflect.set(globalThis, "portalSent", sent);
+  server = createApp({
+    database: api,
+    auth,
+    version: "workspace-integration",
+    corsAllowedOrigins: ["http://integration.test"],
+    documents: createDocumentLookup(api.pool),
+    routes: [
+      createWorkspaceRoutes(auth, {
+        notes: new NotesService(api.pool),
+        attachments: new NoteAttachmentsService(api.pool, memoryStore),
+        tasks: new TasksService(api.pool),
+        orders,
+        ledger: new LedgerService(api.pool),
+      }),
+      createPortalRoutes(portal),
+      createPortalAdminRoutes(auth, portal, orders),
+    ],
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  ownerToken = (await auth.googleLogin("pt-owner@example.test", "Irene Maestra")).accessToken;
+  partnerToken = (await auth.googleLogin("pt-socio@example.test", "Gemma Socia")).accessToken;
+  otherToken = (await auth.googleLogin("pt-other@example.test", "Otra Empresa")).accessToken;
+});
+
+after(async () => {
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+  await api.pool.end();
+  await admin.pool.end();
+});
+
+// ── Portal de pedidos ───────────────────────────────────────────────────────────
+let username = "";
+let password = "";
+let portalToken = "";
+let firstOrder = "";
+const futureDate = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+
+const portalCall = (method: string, path: string, token?: string, body?: unknown) => call(method, path, token, body);
+
+test("el maestro crea el acceso del cliente y ve usuario y contraseña una sola vez", async () => {
+  const created = await call("PUT", `/portal-admin/contacts/${customerId}/account`, ownerToken, { cutoffTime: "18:00" });
+  assert.equal(created.status, 200);
+  const account = await read(created);
+  username = account.username;
+  password = account.password;
+  assert.match(username, /^[a-z0-9]{3,40}/);
+  assert.ok(password.length >= 14);
+  const again = await read(await call("GET", `/portal-admin/contacts/${customerId}/account`, ownerToken));
+  assert.equal(again.account.username, username);
+  assert.equal(again.account.password, undefined, "la contraseña no se vuelve a mostrar");
+});
+
+test("un socio no gestiona accesos de clientes", async () => {
+  assert.equal((await call("PUT", `/portal-admin/contacts/${customerId}/account`, partnerToken, {})).status, 403);
+  assert.equal((await call("GET", `/portal-admin/contacts/${customerId}/account`, partnerToken)).status, 403);
+});
+
+test("login: contraseña incorrecta no entra; la correcta da una sesión propia", async () => {
+  assert.equal((await portalCall("POST", "/portal/login", undefined, { username, password: "mala-contraseña-1234" })).status, 401);
+  assert.equal((await portalCall("POST", "/portal/login", undefined, { username: "noexiste", password: "mala-contraseña-1234" })).status, 401);
+  const ok = await portalCall("POST", "/portal/login", undefined, { username, password });
+  assert.equal(ok.status, 200);
+  portalToken = (await read(ok)).token;
+  assert.match(portalToken, /^pt_/);
+  assert.equal((await portalCall("GET", "/portal/me", "token-falso")).status, 401);
+  assert.equal((await portalCall("GET", "/portal/me")).status, 401);
+});
+
+test("la sesión del portal no sirve para la app del equipo, ni al revés", async () => {
+  assert.equal((await call("GET", "/orders", portalToken)).status, 401);
+  assert.equal((await call("GET", "/portal-admin/orders", portalToken)).status, 401);
+  assert.equal((await portalCall("GET", "/portal/me", ownerToken)).status, 401);
+});
+
+test("el catálogo solo trae los productos con precio para ese cliente", async () => {
+  const catalog = await read(await portalCall("GET", "/portal/catalog", portalToken));
+  assert.equal(catalog.items.length, 1);
+  assert.equal(catalog.items[0].productId, productId);
+  assert.equal(Number(catalog.items[0].price), 1.45);
+  const me = await read(await portalCall("GET", "/portal/me", portalToken));
+  assert.equal(me.cutoffTime, "18:00");
+  assert.equal(me.slots.length, 5);
+});
+
+test("un pedido válido calcula el total en el servidor y avisa al equipo", async () => {
+  const bad = (body: unknown) => portalCall("POST", "/portal/orders", portalToken, body);
+  const line = { productId, quantity: "10" };
+  const base = { deliveryDate: futureDate(3), slots: ["09-11"], wantsInvoice: true, lines: [line] };
+  assert.equal((await bad({ ...base, lines: [{ ...line, unitPrice: "0.01" }] })).status, 400, "el cliente no puede mandar precios");
+  assert.equal((await bad({ ...base, slots: [] })).status, 400, "hay que elegir al menos una franja");
+  assert.equal((await bad({ ...base, wantsInvoice: undefined })).status, 400);
+  assert.equal((await bad({ ...base, deliveryDate: futureDate(0) })).status, 409, "no se puede pedir para hoy");
+  assert.equal((await bad({ ...base, deliveryDate: futureDate(60) })).status, 409);
+  assert.equal((await bad({ ...base, lines: [{ productId: unpricedId, quantity: "1" }] })).status, 422, "producto sin precio para el cliente");
+  assert.equal((await bad({ ...base, lines: [{ productId, quantity: "999999" }] })).status, 400);
+  const response = await bad({ ...base, notes: "Por la puerta de atrás" });
+  assert.equal(response.status, 201);
+  const order = await read(response);
+  firstOrder = order.id;
+  assert.equal(order.state, "received");
+  assert.equal(Number(order.subtotal), 14.5);
+  assert.equal(Number(order.taxTotal), 0.58);
+  assert.equal(Number(order.total), 15.08);
+  assert.equal(order.lines.length, 1);
+  const sent = Reflect.get(globalThis, "portalSent") as Array<{ contactName: string; total: string }>;
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0]!.contactName, "Bar Royal");
+});
+
+test("el equipo ve el pedido pendiente y el contador", async () => {
+  const count = await read(await call("GET", "/portal-admin/orders/count", partnerToken));
+  assert.equal(count.pending, 1);
+  const list = await read(await call("GET", "/portal-admin/orders?status=pending", partnerToken));
+  assert.equal(list.items.length, 1);
+  assert.equal(list.items[0].contactName, "Bar Royal");
+  assert.equal(list.items[0].wantsInvoice, true);
+  const empty = await read(await call("GET", "/portal-admin/orders?status=pending", otherToken));
+  assert.equal(empty.items.length, 0, "otra empresa no ve pedidos ajenos");
+  const production = await read(await call("GET", "/orders?status=open", ownerToken));
+  assert.equal(production.items.length, 0, "un pedido sin confirmar no entra en producción");
+});
+
+test("al confirmar se crea el pedido real con el horario orientativo y el cliente ve el estado", async () => {
+  const confirmed = await call("POST", `/portal-admin/orders/${firstOrder}/confirm`, partnerToken, { deliverer: "Roberto" });
+  assert.equal(confirmed.status, 200);
+  const detail = await read(confirmed);
+  assert.equal(detail.status, "confirmed");
+  assert.ok(detail.confirmedOrderId);
+  assert.equal((await call("POST", `/portal-admin/orders/${firstOrder}/confirm`, partnerToken, {})).status, 409, "no se confirma dos veces");
+  const real = await read(await call("GET", `/orders/${detail.confirmedOrderId}`, ownerToken));
+  assert.equal(real.contactName, "Bar Royal");
+  assert.equal(real.deliverer, "Roberto");
+  assert.match(real.notes, /orientativo/);
+  assert.match(real.notes, /Quiere factura/);
+  assert.equal(real.lines[0].quantityOrdered, "10");
+  const mine = await read(await portalCall("GET", "/portal/orders", portalToken));
+  assert.equal(mine.items[0].state, "confirmed");
+  assert.equal((await portalCall("POST", `/portal/orders/${firstOrder}/cancel`, portalToken)).status, 409, "ya confirmado: no se cancela");
+});
+
+test("rechazar con motivo y cancelar un pedido pendiente", async () => {
+  const make = async () =>
+    (await read(await portalCall("POST", "/portal/orders", portalToken, {
+      deliveryDate: futureDate(4), slots: ["07-09", "11-13"], wantsInvoice: false, lines: [{ productId, quantity: "2.5" }],
+    }))).id as string;
+  const toReject = await make();
+  const rejected = await read(await call("POST", `/portal-admin/orders/${toReject}/reject`, ownerToken, { reason: "Sin stock ese día" }));
+  assert.equal(rejected.status, "rejected");
+  const mine = await read(await portalCall("GET", "/portal/orders", portalToken));
+  const view = mine.items.find((item: { id: string }) => item.id === toReject);
+  assert.equal(view.state, "rejected");
+  assert.equal(view.rejectReason, "Sin stock ese día");
+  const toCancel = await make();
+  const cancelled = await read(await portalCall("POST", `/portal/orders/${toCancel}/cancel`, portalToken));
+  assert.equal(cancelled.state, "cancelled");
+});
+
+test("desactivar el acceso corta la sesión; cinco fallos bloquean la cuenta", async () => {
+  assert.equal((await call("PUT", `/portal-admin/contacts/${customerId}/account`, ownerToken, { isActive: false })).status, 200);
+  assert.equal((await portalCall("GET", "/portal/me", portalToken)).status, 401);
+  assert.equal((await portalCall("POST", "/portal/login", undefined, { username, password })).status, 401);
+  assert.equal((await call("PUT", `/portal-admin/contacts/${customerId}/account`, ownerToken, { isActive: true })).status, 200);
+  for (let i = 0; i < 5; i++) await portalCall("POST", "/portal/login", undefined, { username, password: "mala-contraseña-1234" });
+  assert.equal((await portalCall("POST", "/portal/login", undefined, { username, password })).status, 429, "cuenta bloqueada aunque la contraseña sea buena");
+  const reset = await read(await call("PUT", `/portal-admin/contacts/${customerId}/account`, ownerToken, { resetPassword: true }));
+  assert.ok(reset.password && reset.password !== password);
+  assert.equal((await portalCall("POST", "/portal/login", undefined, { username, password: reset.password })).status, 200, "restablecer desbloquea");
+});

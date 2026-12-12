@@ -26,6 +26,7 @@ import { formatMoney, unitLabel } from "../utils/format";
 import { askConfirm } from "../ui/dialogs";
 import { PeopleSection } from "../contacts/PeopleSection";
 import { CustomerInsightsCard } from "../contacts/CustomerInsightsCard";
+import { PortalAccessCard } from "../contacts/PortalAccessCard";
 
 export function ContactDetailPage() {
   const { id = "" } = useParams();
@@ -247,6 +248,7 @@ export function ContactDetailPage() {
         </div>
       </section>
       {item.type !== "supplier" && <CustomerInsightsCard contactId={id} />}
+      {item.type !== "supplier" && <PortalAccessCard contactId={id} contactName={item.tradeName || item.legalName} />}
       {item.type !== "supplier" && (
         <section className="customer-account" aria-labelledby="account-title">
           <div className="section-heading">

@@ -6,6 +6,9 @@ import { AppShell } from "./layout/AppShell";
 import { LoadingScreen } from "./ui/LoadingScreen";
 import { DialogHost } from "./ui/dialogs";
 
+const PortalPage = lazy(() =>
+  import("./pages/PortalPage").then((module) => ({ default: module.PortalPage })),
+);
 const LoginPage = lazy(() =>
   import("./pages/LoginPage").then((module) => ({ default: module.LoginPage })),
 );
@@ -160,6 +163,8 @@ export function App() {
       <DialogHost />
       <Routes>
         <Route path="/login" element={<LoginPage />} />
+        {/* Portal de pedidos de clientes: pantalla pública con su propio acceso. */}
+        <Route path="/pedir" element={<PortalPage />} />
         <Route element={<ProtectedRoute />}>
           <Route element={<AppShell />}>
             <Route index element={<DashboardPage />} />

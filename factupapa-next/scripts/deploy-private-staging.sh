@@ -142,6 +142,11 @@ git -C "${repository}" diff --quiet || { echo "Hay cambios versionados sin audit
 git -C "${repository}" diff --cached --quiet || { echo "Hay cambios versionados preparados sin auditar" >&2; exit 1; }
 
 upsert_private_environment_value "OWN_TAX_IDS" "${FACTUPAPA_OWN_TAX_IDS}"
+# Avisos de pedidos del portal por Telegram: opcionales; sin estos secretos solo hay aviso dentro de la app.
+if [ -n "${FACTUPAPA_TELEGRAM_BOT_TOKEN:-}" ] && [ -n "${FACTUPAPA_TELEGRAM_CHAT_ID:-}" ]; then
+  upsert_private_environment_value "TELEGRAM_BOT_TOKEN" "${FACTUPAPA_TELEGRAM_BOT_TOKEN}"
+  upsert_private_environment_value "TELEGRAM_CHAT_ID" "${FACTUPAPA_TELEGRAM_CHAT_ID}"
+fi
 upsert_private_environment_value "ANTHROPIC_API_KEY" "${FACTUPAPA_ANTHROPIC_API_KEY}"
 upsert_private_environment_value "GOOGLE_OAUTH_CLIENT_ID" "${FACTUPAPA_GOOGLE_OAUTH_CLIENT_ID}"
 upsert_private_environment_value "GOOGLE_OAUTH_CLIENT_SECRET" "${FACTUPAPA_GOOGLE_OAUTH_CLIENT_SECRET}"
@@ -155,7 +160,7 @@ upsert_private_environment_value "AUTH_COOKIE_PATH" "/api/auth"
 upsert_private_environment_value "WEB_API_BASE_URL" "/api"
 upsert_private_environment_value "APP_VERSION" "${expected_sha}"
 upsert_private_environment_value "PURCHASE_REGISTRY_WEBAPP_URL" "https://docs.google.com/spreadsheets/d/1wbpVv9TpJGz7KkM-k2BusqHnEzUikOaadRWbdkMDbDU/export?format=csv&gid=1933250843"
-unset FACTUPAPA_OWN_TAX_IDS FACTUPAPA_ANTHROPIC_API_KEY FACTUPAPA_GOOGLE_OAUTH_CLIENT_ID FACTUPAPA_GOOGLE_OAUTH_CLIENT_SECRET
+unset FACTUPAPA_TELEGRAM_BOT_TOKEN FACTUPAPA_TELEGRAM_CHAT_ID FACTUPAPA_OWN_TAX_IDS FACTUPAPA_ANTHROPIC_API_KEY FACTUPAPA_GOOGLE_OAUTH_CLIENT_ID FACTUPAPA_GOOGLE_OAUTH_CLIENT_SECRET
 
 # Compose defaults are made explicit in the protected runtime envelope so all
 # deploy and recovery checks consume the same host-port source of truth.

@@ -9,6 +9,9 @@ import { createFridgeLinesRoutes } from "./stock/fridge-lines-routes.js";
 import { FridgeLinesService } from "./stock/fridge-lines.js";
 import { ContactPeopleService } from "./contact-people/service.js";
 import { createWorkspaceRoutes } from "./workspace/routes.js";
+import { createPortalAdminRoutes, createPortalRoutes } from "./portal/routes.js";
+import { PortalService } from "./portal/service.js";
+import { CompositeNotifier, TelegramNotifier } from "./portal/notify.js";
 import { NotesService } from "./workspace/notes.js";
 import { NoteAttachmentsService, S3AttachmentStore } from "./workspace/attachments.js";
 import { TasksService } from "./workspace/tasks.js";
@@ -118,6 +121,22 @@ const finance = new FinanceService(
     : undefined,
 );
 const accounts = new AccountsService(database.pool);
+const ordersService = new OrdersService(database.pool);
+// Avisos de pedidos nuevos del portal: Telegram si hay bot configurado (sin él, solo el aviso dentro de la app).
+const telegramToken = process.env.TELEGRAM_BOT_TOKEN?.trim();
+const telegramChats = (process.env.TELEGRAM_CHAT_ID ?? "").split(",").map((value) => value.trim()).filter(Boolean);
+const portal = new PortalService(
+  database.pool,
+  telegramToken && telegramChats.length
+    ? new CompositeNotifier([
+        new TelegramNotifier({
+          botToken: telegramToken,
+          chatIds: telegramChats,
+          ...(config.googleOAuth?.frontendUrl ? { appUrl: config.googleOAuth.frontendUrl.replace(/\/$/, "") } : {}),
+        }),
+      ])
+    : undefined,
+);
 // Biblioteca de Drive: lista de archivos de la carpeta de gestión (necesita la conexión de Google con permiso de lectura).
 const driveLibrary = gmail
   ? new DriveLibraryService(database.pool, {
@@ -198,9 +217,12 @@ const server = createApp({
           : undefined,
       ),
       tasks: new TasksService(database.pool),
-      orders: new OrdersService(database.pool),
+      orders: ordersService,
       ledger: new LedgerService(database.pool),
     }),
+    // Portal de pedidos: rutas del cliente (/portal/*, sesión propia) y del equipo (/portal-admin/*).
+    createPortalRoutes(portal),
+    createPortalAdminRoutes(auth, portal, ordersService),
     // Ficha de la empresa (solo maestro): solo atiende /company/profile.
     createCompanyRoutes(auth, new CompanyService(database.pool)),
     ...(driveLibrary ? [createDriveRoutes(auth, driveLibrary)] : []),

@@ -4,15 +4,17 @@ import { Link } from "react-router-dom";
 import { useState } from "react";
 import { ordersApi } from "../api/workspace";
 import { EmptyState } from "../ui/EmptyState";
+import { PortalOrdersInbox, usePortalPending } from "../workspace/PortalOrdersInbox";
 import { NewOrderForm } from "../workspace/NewOrderForm";
 import { OrderCard } from "../workspace/OrderCard";
 import { groupOrders, longDayLabel } from "../workspace/helpers";
 import { todayLocal } from "../utils/format";
 
 export function OrdersPage() {
-  const [tab, setTab] = useState<"pending" | "delivered" | "cancelled">("pending");
+  const [tab, setTab] = useState<"portal" | "pending" | "delivered" | "cancelled">("pending");
+  const portalPending = usePortalPending();
   const [creating, setCreating] = useState(false);
-  const orders = useQuery({ queryKey: ["orders", tab], queryFn: () => ordersApi.list(tab) });
+  const orders = useQuery({ queryKey: ["orders", tab], queryFn: () => ordersApi.list(tab === "portal" ? "pending" : tab), enabled: tab !== "portal" });
   const items = orders.data?.items ?? [];
   const today = todayLocal();
 
@@ -38,6 +40,9 @@ export function OrdersPage() {
       {creating && <NewOrderForm onDone={() => setCreating(false)} />}
 
       <div className="segmented" role="tablist" aria-label="Estado de los pedidos">
+        <button type="button" role="tab" aria-selected={tab === "portal"} className={tab === "portal" ? "active" : ""} onClick={() => setTab("portal")}>
+          Del portal{portalPending.data?.pending ? ` (${portalPending.data.pending})` : ""}
+        </button>
         <button type="button" role="tab" aria-selected={tab === "pending"} className={tab === "pending" ? "active" : ""} onClick={() => setTab("pending")}>
           Pendientes
         </button>
@@ -49,7 +54,9 @@ export function OrdersPage() {
         </button>
       </div>
 
-      {orders.isLoading ? (
+      {tab === "portal" ? (
+        <PortalOrdersInbox />
+      ) : orders.isLoading ? (
         <p className="form-hint">Cargando pedidos…</p>
       ) : orders.isError ? (
         <div className="inline-error" role="alert">

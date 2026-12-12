@@ -23,8 +23,15 @@ export class HttpError extends Error {
       | "gmail_purchase_sync_external_organizer"
       | "team_limit_reached"
       | "team_member_exists"
-      | "team_owner_protected",
-    readonly status: 400 | 403 | 404 | 409 | 413 | 502 | 503,
+      | "team_owner_protected"
+      | "portal_invalid_credentials"
+      | "portal_unauthorized"
+      | "portal_too_many_attempts"
+      | "portal_too_many_orders"
+      | "portal_date_not_allowed"
+      | "portal_product_unavailable"
+      | "portal_account_locked",
+    readonly status: 400 | 401 | 403 | 404 | 409 | 413 | 422 | 429 | 502 | 503,
   ) {
     super(code);
   }

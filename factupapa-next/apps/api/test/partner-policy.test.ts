@@ -231,6 +231,15 @@ test("las ediciones y la creación piden comprobación de documento o de cuerpo"
   assert.equal(fromNotes.allowed && fromNotes.body, "invoice_from_delivery_notes");
 });
 
+test("socios: ven y confirman pedidos del portal, pero no gestionan accesos de clientes", () => {
+  assert.equal(evaluate("GET", "/portal-admin/orders").allowed, true);
+  assert.equal(evaluate("GET", "/portal-admin/orders/count").allowed, true);
+  assert.equal(evaluate("POST", `/portal-admin/orders/${id}/confirm`).allowed, true);
+  assert.equal(evaluate("POST", `/portal-admin/orders/${id}/reject`).allowed, true);
+  assert.equal(evaluate("GET", `/portal-admin/contacts/${id}/account`).allowed, false);
+  assert.equal(evaluate("PUT", `/portal-admin/contacts/${id}/account`).allowed, false);
+});
+
 test("utilidades de fecha", () => {
   assert.equal(isIsoDate("2026-11-01"), true);
   assert.equal(isIsoDate("2026-02-30"), false);

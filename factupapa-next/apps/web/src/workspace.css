@@ -727,3 +727,21 @@
 .order-badge--todeliver { color: #b45309; font-weight: 700; }
 .order-card__deliver { display: flex; gap: 10px; align-items: center; margin-top: 10px; }
 .order-btn--primary { background: #16a34a; color: #fff; border-color: #16a34a; font-weight: 700; min-height: 44px; }
+
+/* Pedidos enviados por los clientes desde el portal */
+.portal-inbox { display: grid; gap: 10px; margin: 12px 0; }
+.portal-inbox h2 { margin: 0; font-size: 1.05rem; }
+.portal-inbox__card { border: 1px solid var(--accent, #1f6b46); border-radius: 14px; padding: 12px; background: var(--surface, #fff); display: grid; gap: 6px; }
+.portal-inbox__card header { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.portal-inbox__card ul { margin: 0; padding-left: 18px; }
+.portal-inbox__note { margin: 0; font-style: italic; }
+.portal-inbox__actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.portal-inbox__actions select { min-height: 40px; border-radius: 10px; padding: 0 8px; }
+.compact-action--danger { color: #a32020; }
+.portal-access { display: grid; gap: 8px; }
+.portal-access__facts { display: grid; gap: 4px; margin: 0; }
+.portal-access__facts div { display: flex; justify-content: space-between; gap: 8px; }
+.portal-access__facts dt, .portal-access__facts dd { margin: 0; }
+.portal-access__cutoff { display: grid; gap: 4px; font-weight: 600; max-width: 220px; }
+.portal-access__secret { border: 2px dashed #b9770e; border-radius: 12px; padding: 12px; display: grid; gap: 6px; background: #fff8e6; color: #3d2a00; }
+.portal-access__secret code { font-size: 1.05rem; user-select: all; }

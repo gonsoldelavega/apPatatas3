@@ -1,0 +1,98 @@
+import type { IncomingMessage } from "node:http";
+import type { AuthApplication } from "../auth/service.js";
+import { assertAllowedKeys } from "../domain/validation.js";
+import { HttpError } from "../http/errors.js";
+import { readJson, requireUuid } from "../http/request.js";
+import type { RouteHandler } from "../http/router.js";
+import { json } from "../http/response.js";
+import { bearerToken } from "../http/request.js";
+import type { OrdersService } from "../workspace/orders.js";
+import { validatePortalOrder, type PortalService } from "./service.js";
+
+function portalToken(request: IncomingMessage): string {
+  const header = request.headers.authorization;
+  if (!header?.startsWith("Bearer ") || header.length <= 7) throw new HttpError("portal_unauthorized", 401);
+  return header.slice(7);
+}
+
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/** Rutas del cliente (portal de pedidos). Su sesión es propia: no sirve para la app del equipo. */
+export function createPortalRoutes(service: PortalService): RouteHandler {
+  return async ({ request, response, url }) => {
+    const path = url.pathname;
+    if (!path.startsWith("/portal/")) return false;
+    const method = request.method ?? "GET";
+
+    if (path === "/portal/login" && method === "POST") {
+      const body = await readJson(request, 2_000);
+      assertAllowedKeys(body, ["username", "password"]);
+      if (typeof body.username !== "string" || typeof body.password !== "string" || body.username.length > 60 || body.password.length > 128) {
+        throw new HttpError("invalid_request", 400);
+      }
+      return json(response, 200, await service.login(body.username.trim(), body.password, request.socket.remoteAddress ?? "unknown")), true;
+    }
+
+    const token = portalToken(request);
+    const identity = await service.authenticate(token);
+    let match: RegExpMatchArray | null;
+
+    if (path === "/portal/logout" && method === "POST") {
+      await service.logout(identity, token);
+      return json(response, 200, { ok: true }), true;
+    }
+    if (path === "/portal/me" && method === "GET") return json(response, 200, service.me(identity)), true;
+    if (path === "/portal/catalog" && method === "GET") return json(response, 200, { items: await service.catalog(identity) }), true;
+    if (path === "/portal/orders" && method === "GET") return json(response, 200, { items: await service.listOrders(identity) }), true;
+    if (path === "/portal/orders" && method === "POST") {
+      return json(response, 201, await service.createOrder(identity, validatePortalOrder(await readJson(request, 20_000)))), true;
+    }
+    if ((match = path.match(/^\/portal\/orders\/([^/]+)\/cancel$/)) && method === "POST") {
+      return json(response, 200, await service.cancelOrder(identity, requireUuid(match[1]))), true;
+    }
+    throw new HttpError("not_found", 404);
+  };
+}
+
+/** Rutas del equipo: pedidos por confirmar y accesos de los clientes. */
+export function createPortalAdminRoutes(auth: AuthApplication, service: PortalService, orders: OrdersService): RouteHandler {
+  return async ({ request, response, url }) => {
+    const path = url.pathname;
+    if (!path.startsWith("/portal-admin/")) return false;
+    const method = request.method ?? "GET";
+    const identity = await auth.authenticate(bearerToken(request));
+    let match: RegExpMatchArray | null;
+
+    if (path === "/portal-admin/orders" && method === "GET") {
+      return json(response, 200, { items: await service.adminOrders(identity, url.searchParams.get("status") ?? "pending") }), true;
+    }
+    if (path === "/portal-admin/orders/count" && method === "GET") return json(response, 200, await service.pendingCount(identity)), true;
+    if ((match = path.match(/^\/portal-admin\/orders\/([^/]+)\/confirm$/)) && method === "POST") {
+      const body = await readJson(request, 1_000);
+      assertAllowedKeys(body, ["deliverer"]);
+      return json(response, 200, await service.confirm(identity, requireUuid(match[1]), body.deliverer, orders)), true;
+    }
+    if ((match = path.match(/^\/portal-admin\/orders\/([^/]+)\/reject$/)) && method === "POST") {
+      const body = await readJson(request, 2_000);
+      assertAllowedKeys(body, ["reason"]);
+      return json(response, 200, await service.reject(identity, requireUuid(match[1]), body.reason)), true;
+    }
+    if ((match = path.match(/^\/portal-admin\/contacts\/([^/]+)\/account$/))) {
+      const contactId = requireUuid(match[1]);
+      if (method === "GET") return json(response, 200, { account: await service.getAccount(identity, contactId) }), true;
+      if (method === "PUT") {
+        const body = await readJson(request, 1_000);
+        assertAllowedKeys(body, ["cutoffTime", "isActive", "resetPassword"]);
+        if (body.cutoffTime !== undefined && (typeof body.cutoffTime !== "string" || !TIME.test(body.cutoffTime))) throw new HttpError("invalid_request", 400);
+        if (body.isActive !== undefined && typeof body.isActive !== "boolean") throw new HttpError("invalid_request", 400);
+        if (body.resetPassword !== undefined && typeof body.resetPassword !== "boolean") throw new HttpError("invalid_request", 400);
+        return json(response, 200, await service.saveAccount(identity, contactId, {
+          ...(body.cutoffTime !== undefined ? { cutoffTime: body.cutoffTime as string } : {}),
+          ...(body.isActive !== undefined ? { isActive: body.isActive as boolean } : {}),
+          ...(body.resetPassword !== undefined ? { resetPassword: body.resetPassword as boolean } : {}),
+        })), true;
+      }
+    }
+    throw new HttpError("not_found", 404);
+  };
+}

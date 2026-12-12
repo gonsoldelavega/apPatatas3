@@ -305,21 +305,24 @@ export class OrdersService {
   }
 
   async create(identity: SessionIdentity, input: OrderCreate): Promise<Order> {
-    return withTenantTransaction(this.pool, identity, async (client) => {
-      const contact = await client.query("select 1 from contacts where id = $1", [input.contactId]);
-      if (!contact.rowCount) throw new HttpError("not_found", 404);
-      const created = await client.query<{ id: string }>(
-        `insert into customer_orders (company_id, contact_id, due_date, notes, created_by_user_id, created_by_name, deliverer)
-         values ($1, $2, $3, $4, $5, $6, $7) returning id`,
-        [identity.companyId, input.contactId, input.dueDate ?? null, input.notes ?? null, identity.userId, actorName(identity), input.deliverer ?? null],
-      );
-      const orderId = created.rows[0]!.id;
-      let position = 1;
-      for (const line of input.lines) {
-        await this.insertLine(client, identity, orderId, line, position++);
-      }
-      return this.load(client, orderId, true);
-    });
+    return withTenantTransaction(this.pool, identity, (client) => this.createInTransaction(client, identity, input));
+  }
+
+  /** Igual que create, dentro de una transacción ya abierta (p. ej. al confirmar un pedido del portal). */
+  async createInTransaction(client: PoolClient, identity: SessionIdentity, input: OrderCreate): Promise<Order> {
+    const contact = await client.query("select 1 from contacts where id = $1", [input.contactId]);
+    if (!contact.rowCount) throw new HttpError("not_found", 404);
+    const created = await client.query<{ id: string }>(
+      `insert into customer_orders (company_id, contact_id, due_date, notes, created_by_user_id, created_by_name, deliverer)
+       values ($1, $2, $3, $4, $5, $6, $7) returning id`,
+      [identity.companyId, input.contactId, input.dueDate ?? null, input.notes ?? null, identity.userId, actorName(identity), input.deliverer ?? null],
+    );
+    const orderId = created.rows[0]!.id;
+    let position = 1;
+    for (const line of input.lines) {
+      await this.insertLine(client, identity, orderId, line, position++);
+    }
+    return this.load(client, orderId, true);
   }
 
   async update(identity: SessionIdentity, id: string, patch: OrderPatch): Promise<Order> {

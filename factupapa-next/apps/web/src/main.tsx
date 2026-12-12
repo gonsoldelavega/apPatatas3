@@ -30,6 +30,7 @@ import "./gestoria.css";
 import "./workspace.css";
 import "./dialogs.css";
 import "./tablet-layout.css";
+import "./portal/portal.css";
 
 const queryClient = new QueryClient({
   defaultOptions: {
