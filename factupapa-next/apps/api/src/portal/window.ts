@@ -38,10 +38,10 @@ export function addDays(date: string, days: number): string {
  * Ventana de fechas de entrega para un cliente: se puede pedir para mañana hasta su hora límite;
  * pasada esa hora, la primera fecha posible es pasado mañana.
  */
-export function orderWindow(now: Date, cutoffTime: string): { minDate: string; maxDate: string; afterCutoff: boolean } {
+export function orderWindow(now: Date, cutoffTime: string, leadDays = 1): { minDate: string; maxDate: string; afterCutoff: boolean } {
   const { date, time } = madridNow(now);
   const afterCutoff = time > cutoffTime.slice(0, 5);
-  return { minDate: addDays(date, afterCutoff ? 2 : 1), maxDate: addDays(date, MAX_DAYS_AHEAD), afterCutoff };
+  return { minDate: addDays(date, leadDays + (afterCutoff ? 1 : 0)), maxDate: addDays(date, MAX_DAYS_AHEAD), afterCutoff };
 }
 
 export function isSlot(value: unknown): value is Slot {

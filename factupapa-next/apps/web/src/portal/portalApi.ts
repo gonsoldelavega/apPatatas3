@@ -43,14 +43,23 @@ export interface PortalMe {
   minDate: string;
   maxDate: string;
   afterCutoff: boolean;
-  slots: Array<{ value: string; label: string }>;
+  username: string;
+  /** false hasta que el cliente cambia (o se le restablece) usuario/contraseña. */
+  credentialsChanged: boolean;
+  /** Primer día posible según antelación: "1" = desde mañana, "2" = 48 h. */
+  minDateByLead: Record<string, string>;
 }
 export interface PortalProduct {
   productId: string;
   name: string;
   orderUnit: "kg" | "bolsa" | "unidad";
   unitLabel: string;
-  price: string;
+  /** Precio por unidad de pedido sin IVA; null = "solicitar precio". */
+  price: string | null;
+  pricePerKg: string | null;
+  kgPerUnit: number | null;
+  priceOnRequest: boolean;
+  leadDays: number;
   taxRate: string;
 }
 export interface PortalOrderLine {
@@ -60,13 +69,18 @@ export interface PortalOrderLine {
   quantity: string;
   unitPrice: string;
   lineSubtotal: string;
+  priceOnRequest: boolean;
+  pricePerKg: string | null;
+  kgPerUnit: string | null;
 }
 export type PortalOrderState = "received" | "confirmed" | "prepared" | "delivered" | "rejected" | "cancelled";
 export interface PortalOrder {
   id: string;
   state: PortalOrderState;
   deliveryDate: string;
-  slots: string[];
+  deliveryFrom: string | null;
+  deliveryTo: string | null;
+  timeText: string;
   wantsInvoice: boolean;
   notes: string | null;
   rejectReason: string | null;
@@ -78,7 +92,8 @@ export interface PortalOrder {
 }
 export interface PortalOrderInput {
   deliveryDate: string;
-  slots: string[];
+  deliveryFrom: string;
+  deliveryTo: string;
   wantsInvoice: boolean;
   notes: string | null;
   lines: Array<{ productId: string; quantity: string }>;
@@ -91,6 +106,8 @@ export const portalApi = {
   catalog: () => request<{ items: PortalProduct[] }>("GET", "/portal/catalog"),
   orders: () => request<{ items: PortalOrder[] }>("GET", "/portal/orders"),
   createOrder: (input: PortalOrderInput) => request<PortalOrder>("POST", "/portal/orders", input),
+  changeCredentials: (input: { currentPassword: string; newUsername?: string; newPassword?: string }) =>
+    request<{ username: string }>("POST", "/portal/account/credentials", input),
   cancelOrder: (id: string) => request<PortalOrder>("POST", `/portal/orders/${id}/cancel`),
 };
 
@@ -101,16 +118,18 @@ export const euro = (value: number | string): string => `${Number(value).toFixed
 export function estimate(items: PortalProduct[], quantities: Record<string, number>) {
   let subtotal = 0;
   let tax = 0;
-  const lines: Array<{ product: PortalProduct; quantity: number; subtotal: number }> = [];
+  const lines: Array<{ product: PortalProduct; quantity: number; subtotal: number; onRequest: boolean }> = [];
   for (const product of items) {
     const quantity = quantities[product.productId] ?? 0;
     if (!(quantity > 0)) continue;
-    const lineCents = Math.round(quantity * Number(product.price) * 100);
+    // Verdura "solicitar precio": va en el pedido pero no suma al total.
+    const lineCents = product.price === null ? 0 : Math.round(quantity * Number(product.price) * 100);
     subtotal += lineCents;
     tax += Math.round((lineCents * Number(product.taxRate)) / 100);
-    lines.push({ product, quantity, subtotal: lineCents / 100 });
+    lines.push({ product, quantity, subtotal: lineCents / 100, onRequest: product.price === null });
   }
-  return { lines, subtotal: subtotal / 100, tax: tax / 100, total: (subtotal + tax) / 100 };
+  const lead = Math.max(1, ...lines.map((line) => line.product.leadDays));
+  return { lines, subtotal: subtotal / 100, tax: tax / 100, total: (subtotal + tax) / 100, lead, hasOnRequest: lines.some((line) => line.onRequest) };
 }
 
 export const STATE_LABEL: Record<PortalOrderState, string> = {
@@ -121,6 +140,16 @@ export const STATE_LABEL: Record<PortalOrderState, string> = {
   rejected: "Rechazado",
   cancelled: "Cancelado",
 };
+
+/** "4 bolsas (10 kg)" / "12,5 kg" / "3 uds" para mostrar una cantidad pedida. */
+export function quantityText(quantity: number, unit: string, kgPerUnit: number | null): string {
+  const n = String(Math.round(quantity * 1000) / 1000).replace(".", ",");
+  if (unit === "bolsa") {
+    const kg = kgPerUnit ? ` (${String(Math.round(quantity * kgPerUnit * 1000) / 1000).replace(".", ",")} kg)` : "";
+    return `${n} ${quantity === 1 ? "bolsa" : "bolsas"}${kg}`;
+  }
+  return unit === "kg" ? `${n} kg` : `${n} ${quantity === 1 ? "ud" : "uds"}`;
+}
 
 export const formatDate = (iso: string): string =>
   new Date(`${iso}T12:00:00`).toLocaleDateString("es-ES", { weekday: "short", day: "numeric", month: "short" });

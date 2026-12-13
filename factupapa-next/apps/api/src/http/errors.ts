@@ -30,6 +30,8 @@ export class HttpError extends Error {
       | "portal_too_many_orders"
       | "portal_date_not_allowed"
       | "portal_product_unavailable"
+      | "portal_wrong_password"
+      | "portal_username_taken"
       | "portal_account_locked",
     readonly status: 400 | 401 | 403 | 404 | 409 | 413 | 422 | 429 | 502 | 503,
   ) {

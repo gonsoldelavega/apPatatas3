@@ -16,7 +16,7 @@ export class TelegramNotifier implements PortalNotifier {
     return [
       `🛒 Nuevo pedido de ${summary.contactName}`,
       `${summary.lines} ${summary.lines === 1 ? "producto" : "productos"} · ${total} € (IVA incl.)`,
-      `Para el ${summary.deliveryDate.split("-").reverse().join("/")} · franja orientativa: ${summary.slots || "sin indicar"}`,
+      `Para el ${summary.deliveryDate.split("-").reverse().join("/")} · horario orientativo: ${summary.slots || "sin indicar"}`,
       summary.wantsInvoice ? "Quiere factura" : "Prefiere solo albarán",
       appUrl ? `Confírmalo en: ${appUrl}/pedidos` : "Confírmalo en Factupapa → Pedidos.",
     ].join("\n");

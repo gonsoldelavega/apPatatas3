@@ -7,13 +7,13 @@ export interface PortalAdminOrder {
   contactName: string;
   status: "pending" | "confirmed" | "rejected" | "cancelled";
   deliveryDate: string;
-  slots: string[];
+  timeText: string;
   wantsInvoice: boolean;
   notes: string | null;
   rejectReason: string | null;
   total: string;
   createdAt: string;
-  lines: Array<{ description: string; unit: string; quantity: string; unitPrice: string; lineSubtotal: string }>;
+  lines: Array<{ description: string; unit: string; quantity: string; unitPrice: string; lineSubtotal: string; priceOnRequest?: boolean }>;
 }
 
 export interface PortalAccount {

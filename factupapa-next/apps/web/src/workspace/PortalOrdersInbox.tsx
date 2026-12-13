@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, X } from "lucide-react";
 import { useState } from "react";
-import { portalAdminApi, SLOT_TEXT, type PortalAdminOrder } from "../api/portalAdmin";
+import { portalAdminApi, type PortalAdminOrder } from "../api/portalAdmin";
 import { DELIVERERS, type Deliverer } from "../api/workspace";
 import { askText } from "../ui/dialogs";
 import { useToast } from "../ui/ToastProvider";
@@ -38,12 +38,12 @@ function PendingCard({ order }: { order: PortalAdminOrder }) {
         <span>{formatMoney(order.total)} IVA incl.</span>
       </header>
       <p className="form-hint">
-        Para el {dayText(order.deliveryDate)} · franja orientativa: {order.slots.map((slot) => SLOT_TEXT[slot] ?? slot).join(", ") || "—"} h ·{" "}
+        Para el {dayText(order.deliveryDate)} · horario orientativo: {order.timeText || "—"} h ·{" "}
         {order.wantsInvoice ? "quiere factura" : "solo albarán"}
       </p>
       <ul>
         {order.lines.map((line, index) => (
-          <li key={index}>{Number(line.quantity)} {line.unit === "kg" ? "kg" : line.unit === "bolsa" ? "bolsas" : "uds"} · {line.description}</li>
+          <li key={index}>{Number(line.quantity)} {line.unit === "kg" ? "kg" : line.unit === "bolsa" ? "bolsas" : "uds"} · {line.description}{line.priceOnRequest ? " · precio a consultar" : ""}</li>
         ))}
       </ul>
       {order.notes && <p className="portal-inbox__note">«{order.notes}»</p>}

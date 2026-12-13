@@ -36,6 +36,8 @@ let otherToken = "";
 let customerId = "";
 let productId = "";
 let unpricedId = "";
+let carrotId = "";
+let garlicId = "";
 
 async function call(method: string, path: string, token?: string, body?: unknown): Promise<Response> {
   return fetch(`${baseUrl}${path}`, {
@@ -104,6 +106,17 @@ before(async () => {
       [owner.companyId],
     );
     unpricedId = unpriced.rows[0]!.id;
+    const carrot = await client.query<{ id: string }>(
+      `insert into products(company_id,name,sku,unit,sale_price,tax_rate) values($1,'Zanahoria','TEST-PT-Z','kg',0.9,4) returning id`,
+      [owner.companyId],
+    );
+    const garlic = await client.query<{ id: string }>(
+      `insert into products(company_id,name,sku,unit,sale_price,tax_rate) values($1,'Ajo pelado','TEST-PT-A','kg',6,4) returning id`,
+      [owner.companyId],
+    );
+    carrotId = carrot.rows[0]!.id;
+    garlicId = garlic.rows[0]!.id;
+    await client.query("insert into contact_product_prices(company_id,contact_id,product_id,price) values($1,$2,$3,0.9),($1,$2,$4,6)", [owner.companyId, c.rows[0]!.id, carrotId, garlicId]);
     return { customerId: c.rows[0]!.id, productId: p.rows[0]!.id };
   }));
   await admin.pool.query("select * from team_add_partner($1,$2,$3)", [owner.companyId, owner.userId, "pt-socio@example.test"]);
@@ -187,22 +200,36 @@ test("la sesión del portal no sirve para la app del equipo, ni al revés", asyn
   assert.equal((await portalCall("GET", "/portal/me", ownerToken)).status, 401);
 });
 
-test("el catálogo solo trae los productos con precio para ese cliente", async () => {
+test("el catálogo solo trae los productos con precio para ese cliente; la verdura sin ajo/cebolla/patata va 'a consultar'", async () => {
   const catalog = await read(await portalCall("GET", "/portal/catalog", portalToken));
-  assert.equal(catalog.items.length, 1);
-  assert.equal(catalog.items[0].productId, productId);
-  assert.equal(Number(catalog.items[0].price), 1.45);
+  assert.equal(catalog.items.length, 3);
+  const patata = catalog.items.find((item: { productId: string }) => item.productId === productId);
+  assert.equal(Number(patata.price), 1.45);
+  assert.equal(Number(patata.pricePerKg), 1.45);
+  assert.equal(patata.priceOnRequest, false);
+  assert.equal(patata.leadDays, 1);
+  const zanahoria = catalog.items.find((item: { productId: string }) => item.productId === carrotId);
+  assert.equal(zanahoria.priceOnRequest, true);
+  assert.equal(zanahoria.price, null, "el precio de la verdura no se manda al cliente");
+  assert.equal(zanahoria.pricePerKg, null);
+  const ajo = catalog.items.find((item: { productId: string }) => item.productId === garlicId);
+  assert.equal(ajo.leadDays, 2, "ajo pelado: 48 h");
+  assert.equal(ajo.priceOnRequest, false);
   const me = await read(await portalCall("GET", "/portal/me", portalToken));
   assert.equal(me.cutoffTime, "18:00");
-  assert.equal(me.slots.length, 5);
+  assert.equal(me.credentialsChanged, false);
+  assert.ok(me.minDateByLead["2"] > me.minDateByLead["1"]);
 });
 
 test("un pedido válido calcula el total en el servidor y avisa al equipo", async () => {
   const bad = (body: unknown) => portalCall("POST", "/portal/orders", portalToken, body);
   const line = { productId, quantity: "10" };
-  const base = { deliveryDate: futureDate(3), slots: ["09-11"], wantsInvoice: true, lines: [line] };
+  const base = { deliveryDate: futureDate(3), deliveryFrom: "09:30", deliveryTo: "10:00", wantsInvoice: true, lines: [line] };
   assert.equal((await bad({ ...base, lines: [{ ...line, unitPrice: "0.01" }] })).status, 400, "el cliente no puede mandar precios");
-  assert.equal((await bad({ ...base, slots: [] })).status, 400, "hay que elegir al menos una franja");
+  assert.equal((await bad({ ...base, deliveryFrom: undefined })).status, 400, "hay que indicar el horario");
+  assert.equal((await bad({ ...base, deliveryFrom: "10:00", deliveryTo: "09:30" })).status, 400, "el fin va después del inicio");
+  assert.equal((await bad({ ...base, deliveryFrom: "03:00", deliveryTo: "04:00" })).status, 400, "fuera del horario de reparto");
+  assert.equal((await bad({ ...base, slots: ["09-11"] })).status, 400, "las franjas fijas ya no existen");
   assert.equal((await bad({ ...base, wantsInvoice: undefined })).status, 400);
   assert.equal((await bad({ ...base, deliveryDate: futureDate(0) })).status, 409, "no se puede pedir para hoy");
   assert.equal((await bad({ ...base, deliveryDate: futureDate(60) })).status, 409);
@@ -217,6 +244,7 @@ test("un pedido válido calcula el total en el servidor y avisa al equipo", asyn
   assert.equal(Number(order.taxTotal), 0.58);
   assert.equal(Number(order.total), 15.08);
   assert.equal(order.lines.length, 1);
+  assert.equal(order.timeText, "09:30 – 10:00");
   const sent = Reflect.get(globalThis, "portalSent") as Array<{ contactName: string; total: string }>;
   assert.equal(sent.length, 1);
   assert.equal(sent[0]!.contactName, "Bar Royal");
@@ -256,7 +284,7 @@ test("al confirmar se crea el pedido real con el horario orientativo y el client
 test("rechazar con motivo y cancelar un pedido pendiente", async () => {
   const make = async () =>
     (await read(await portalCall("POST", "/portal/orders", portalToken, {
-      deliveryDate: futureDate(4), slots: ["07-09", "11-13"], wantsInvoice: false, lines: [{ productId, quantity: "2.5" }],
+      deliveryDate: futureDate(4), deliveryFrom: "07:00", deliveryTo: "09:00", wantsInvoice: false, lines: [{ productId, quantity: "2.5" }],
     }))).id as string;
   const toReject = await make();
   const rejected = await read(await call("POST", `/portal-admin/orders/${toReject}/reject`, ownerToken, { reason: "Sin stock ese día" }));
@@ -279,5 +307,53 @@ test("desactivar el acceso corta la sesión; cinco fallos bloquean la cuenta", a
   assert.equal((await portalCall("POST", "/portal/login", undefined, { username, password })).status, 429, "cuenta bloqueada aunque la contraseña sea buena");
   const reset = await read(await call("PUT", `/portal-admin/contacts/${customerId}/account`, ownerToken, { resetPassword: true }));
   assert.ok(reset.password && reset.password !== password);
+  password = reset.password;
   assert.equal((await portalCall("POST", "/portal/login", undefined, { username, password: reset.password })).status, 200, "restablecer desbloquea");
+});
+
+test("verdura a consultar: se pide sin precio, no suma al total y avisa en el pedido real", async () => {
+  const token = (await read(await portalCall("POST", "/portal/login", undefined, { username, password }))).token as string;
+  portalToken = token;
+  const response = await portalCall("POST", "/portal/orders", token, {
+    deliveryDate: futureDate(4), deliveryFrom: "12:00", deliveryTo: "14:00", wantsInvoice: true,
+    lines: [{ productId, quantity: "10" }, { productId: carrotId, quantity: "5" }],
+  });
+  assert.equal(response.status, 201);
+  const order = await read(response);
+  assert.equal(Number(order.subtotal), 14.5, "la zanahoria no suma");
+  const carrotLine = order.lines.find((line: { productId: string }) => line.productId === carrotId);
+  assert.equal(carrotLine.priceOnRequest, true);
+  assert.equal(Number(carrotLine.lineSubtotal), 0);
+  const confirmed = await read(await call("POST", `/portal-admin/orders/${order.id}/confirm`, ownerToken, {}));
+  const real = await read(await call("GET", `/orders/${confirmed.confirmedOrderId}`, ownerToken));
+  assert.ok(real.lines.some((line: { description: string }) => /Zanahoria \(precio a consultar\)/.test(line.description)));
+});
+
+test("ajo y cebolla pelados exigen 48 h de antelación", async () => {
+  const lines = [{ productId: garlicId, quantity: "2" }];
+  const base = { deliveryFrom: "09:00", deliveryTo: "11:00", wantsInvoice: true, lines };
+  const me = await read(await portalCall("GET", "/portal/me", portalToken));
+  const tooSoon = await portalCall("POST", "/portal/orders", portalToken, { ...base, deliveryDate: me.minDateByLead["1"] });
+  assert.equal(tooSoon.status, 409, "para mañana no vale con ajo pelado");
+  const ok = await portalCall("POST", "/portal/orders", portalToken, { ...base, deliveryDate: me.minDateByLead["2"] });
+  assert.equal(ok.status, 201);
+});
+
+test("el cliente cambia usuario y contraseña con su contraseña actual", async () => {
+  const change = (body: unknown) => portalCall("POST", "/portal/account/credentials", portalToken, body);
+  assert.equal((await change({ currentPassword: "no-es-esta", newPassword: "nueva-clave-segura" })).status, 403);
+  assert.equal((await change({ currentPassword: password })).status, 400, "hay que cambiar algo");
+  assert.equal((await change({ currentPassword: password, newPassword: "corta" })).status, 400);
+  assert.equal((await change({ currentPassword: password, newUsername: "Con Espacios" })).status, 400);
+  const second = (await read(await portalCall("POST", "/portal/login", undefined, { username, password }))).token as string;
+  const changed = await change({ currentPassword: password, newUsername: "BarRoyal.Test", newPassword: "nueva-clave-segura" });
+  assert.equal(changed.status, 200);
+  assert.equal((await read(changed)).username, "barroyal.test");
+  assert.equal((await portalCall("GET", "/portal/me", second)).status, 401, "las otras sesiones se cierran");
+  assert.equal((await portalCall("GET", "/portal/me", portalToken)).status, 200, "la sesión actual sigue");
+  const me = await read(await portalCall("GET", "/portal/me", portalToken));
+  assert.equal(me.credentialsChanged, true);
+  assert.equal(me.username, "barroyal.test");
+  assert.equal((await portalCall("POST", "/portal/login", undefined, { username, password })).status, 401, "los datos antiguos ya no valen");
+  assert.equal((await portalCall("POST", "/portal/login", undefined, { username: "barroyal.test", password: "nueva-clave-segura" })).status, 200);
 });

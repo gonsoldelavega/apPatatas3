@@ -5,10 +5,11 @@ import { hashPassword, verifyPassword } from "../auth/password.js";
 import { LoginRateLimiter } from "../auth/rate-limit.js";
 import { withTenantTransaction } from "../database/client.js";
 import { assertAllowedKeys } from "../domain/validation.js";
-import { HttpError } from "../http/errors.js";
+import { HttpError, isPostgresUniqueViolation } from "../http/errors.js";
 import { actorName, optionalTextValue, positiveDecimal, uuidValue } from "../workspace/common.js";
 import { optionalDeliverer, type OrdersService, type OrderCreate } from "../workspace/orders.js";
-import { isSlot, orderWindow, slotsText, SLOTS, SLOT_LABELS, type Slot } from "./window.js";
+import { orderWindow, slotsText } from "./window.js";
+import { productRules, validDeliveryWindow, windowText } from "./rules.js";
 
 const SESSION_DAYS = 30;
 const MAX_ORDERS_PER_DAY = 20;
@@ -43,8 +44,15 @@ export interface CatalogItem {
   orderUnit: "kg" | "bolsa" | "unidad";
   /** Texto de la presentación, p. ej. "bolsa de 2,5 kg". */
   unitLabel: string;
-  /** Precio por unidad de pedido, sin IVA. */
-  price: string;
+  /** Precio por kg, sin IVA (null si se vende por unidad o es "a consultar"). */
+  pricePerKg: string | null;
+  /** Kg que trae cada unidad de pedido (bolsa de 2,5 kg → 2.5); null si no aplica. */
+  kgPerUnit: number | null;
+  /** Precio por unidad de pedido, sin IVA (null si el precio es "a consultar"). */
+  price: string | null;
+  priceOnRequest: boolean;
+  /** Días mínimos de antelación (1 = desde mañana, 2 = 48 h). */
+  leadDays: number;
   taxRate: string;
 }
 
@@ -55,6 +63,9 @@ export interface PortalOrderLineView {
   quantity: string;
   unitPrice: string;
   lineSubtotal: string;
+  priceOnRequest: boolean;
+  pricePerKg: string | null;
+  kgPerUnit: string | null;
 }
 
 export interface PortalOrderView {
@@ -62,7 +73,10 @@ export interface PortalOrderView {
   /** Estado que ve el cliente. */
   state: "received" | "confirmed" | "prepared" | "delivered" | "rejected" | "cancelled";
   deliveryDate: string;
-  slots: string[];
+  /** Horario orientativo que pidió el cliente ("09:30 – 10:00"); vacío si no indicó. */
+  deliveryFrom: string | null;
+  deliveryTo: string | null;
+  timeText: string;
   wantsInvoice: boolean;
   notes: string | null;
   rejectReason: string | null;
@@ -75,7 +89,8 @@ export interface PortalOrderView {
 
 export interface PortalOrderInput {
   deliveryDate: string;
-  slots: Slot[];
+  deliveryFrom: string;
+  deliveryTo: string;
   wantsInvoice: boolean;
   notes: string | null;
   lines: Array<{ productId: string; quantity: string }>;
@@ -97,16 +112,39 @@ export interface PortalAccountView {
   lastLoginAt: string | null;
 }
 
+export interface CredentialsInput {
+  currentPassword: string;
+  newUsername?: string;
+  newPassword?: string;
+}
+
+const USERNAME = /^[a-z0-9][a-z0-9._-]{2,39}$/;
+export function validateCredentials(body: Record<string, unknown>): CredentialsInput {
+  assertAllowedKeys(body, ["currentPassword", "newUsername", "newPassword"]);
+  if (typeof body.currentPassword !== "string" || body.currentPassword.length < 1 || body.currentPassword.length > 128) throw new HttpError("invalid_request", 400);
+  const out: CredentialsInput = { currentPassword: body.currentPassword };
+  if (body.newUsername !== undefined) {
+    if (typeof body.newUsername !== "string") throw new HttpError("invalid_request", 400);
+    const username = body.newUsername.trim().toLowerCase();
+    if (!USERNAME.test(username)) throw new HttpError("invalid_request", 400);
+    out.newUsername = username;
+  }
+  if (body.newPassword !== undefined) {
+    if (typeof body.newPassword !== "string" || body.newPassword.length < 8 || body.newPassword.length > 128) throw new HttpError("invalid_request", 400);
+    out.newPassword = body.newPassword;
+  }
+  if (out.newUsername === undefined && out.newPassword === undefined) throw new HttpError("invalid_request", 400);
+  return out;
+}
+
 const sha256 = (value: string): string => createHash("sha256").update(value).digest("hex");
 const cents = (value: number): number => Math.round(value);
 const money = (value: number): string => (value / 100).toFixed(2);
 
 export function validatePortalOrder(body: Record<string, unknown>): PortalOrderInput {
-  assertAllowedKeys(body, ["deliveryDate", "slots", "wantsInvoice", "notes", "lines"]);
+  assertAllowedKeys(body, ["deliveryDate", "deliveryFrom", "deliveryTo", "wantsInvoice", "notes", "lines"]);
   if (typeof body.deliveryDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(body.deliveryDate)) throw new HttpError("invalid_request", 400);
-  if (!Array.isArray(body.slots) || body.slots.length < 1 || body.slots.length > SLOTS.length || !body.slots.every(isSlot)) {
-    throw new HttpError("invalid_request", 400);
-  }
+  if (!validDeliveryWindow(body.deliveryFrom, body.deliveryTo)) throw new HttpError("invalid_request", 400);
   if (typeof body.wantsInvoice !== "boolean") throw new HttpError("invalid_request", 400);
   if (!Array.isArray(body.lines) || body.lines.length < 1 || body.lines.length > MAX_LINES) throw new HttpError("invalid_request", 400);
   const merged = new Map<string, number>();
@@ -124,7 +162,8 @@ export function validatePortalOrder(body: Record<string, unknown>): PortalOrderI
   });
   return {
     deliveryDate: body.deliveryDate,
-    slots: [...new Set(body.slots as Slot[])],
+    deliveryFrom: body.deliveryFrom as string,
+    deliveryTo: body.deliveryTo as string,
     wantsInvoice: body.wantsInvoice,
     notes: optionalTextValue(body.notes, 500) ?? null,
     lines,
@@ -148,14 +187,16 @@ export function generatePassword(): string {
   return `${group()}-${group()}-${group()}-${group()}`;
 }
 
-function orderUnitOf(unit: string, packageKind: string, unitsPerPackage: string | null): { orderUnit: "kg" | "bolsa" | "unidad"; factor: number; label: string } {
+function orderUnitOf(unit: string, packageKind: string, unitsPerPackage: string | null): { orderUnit: "kg" | "bolsa" | "unidad"; factor: number; label: string; kgPerUnit: number | null } {
   const perPackage = Number(unitsPerPackage);
   if (unit === "kg" && ["bag", "sack"].includes(packageKind) && perPackage > 0) {
-    return { orderUnit: "bolsa", factor: perPackage, label: `bolsa de ${String(perPackage).replace(".", ",")} kg` };
+    return { orderUnit: "bolsa", factor: perPackage, label: `bolsa de ${String(perPackage).replace(".", ",")} kg`, kgPerUnit: perPackage };
   }
-  if (unit === "kg") return { orderUnit: "kg", factor: 1, label: "kg" };
-  return { orderUnit: "unidad", factor: 1, label: unit === "box" ? "caja" : "unidad" };
+  if (unit === "kg") return { orderUnit: "kg", factor: 1, label: "kg", kgPerUnit: 1 };
+  return { orderUnit: "unidad", factor: 1, label: unit === "box" ? "caja" : "unidad", kgPerUnit: null };
 }
+
+const trimPrice = (value: number): string => (Math.round(value * 10_000) / 10_000).toFixed(4).replace(/0{1,2}$/, "");
 
 interface CatalogRow {
   id: string;
@@ -227,16 +268,54 @@ export class PortalService {
       client.query("delete from portal_sessions where token_hash = $1", [sha256(token)]));
   }
 
-  me(identity: PortalIdentity) {
+  async me(identity: PortalIdentity) {
     const window = orderWindow(this.now(), identity.cutoffTime);
+    const account = await withTenantTransaction(this.pool, this.tenant(identity), (client) =>
+      client.query<{ username: string; changed: boolean }>(
+        "select username, credentials_changed_at is not null changed from portal_accounts where id = $1",
+        [identity.accountId],
+      ));
     return {
       name: identity.contactName,
+      username: account.rows[0]?.username ?? "",
+      credentialsChanged: account.rows[0]?.changed ?? false,
       cutoffTime: identity.cutoffTime.slice(0, 5),
       minDate: window.minDate,
       maxDate: window.maxDate,
       afterCutoff: window.afterCutoff,
-      slots: SLOTS.map((value) => ({ value, label: SLOT_LABELS[value] })),
+      /** Primer día posible según la antelación del pedido (1 = mañana, 2 = 48 h). */
+      minDateByLead: {
+        "1": orderWindow(this.now(), identity.cutoffTime, 1).minDate,
+        "2": orderWindow(this.now(), identity.cutoffTime, 2).minDate,
+      },
     };
+  }
+
+  /** El cliente cambia su usuario y/o contraseña. Exige la contraseña actual y cierra el resto de sesiones. */
+  async changeCredentials(identity: PortalIdentity, token: string, input: CredentialsInput): Promise<{ username: string }> {
+    const key = `change|${identity.accountId}`;
+    if (!this.limiter.consume(key)) throw new HttpError("portal_too_many_attempts", 429);
+    const username = await withTenantTransaction(this.pool, this.tenant(identity), async (client) => {
+      const found = await client.query<{ password_hash: string; username: string }>(
+        "select password_hash, username from portal_accounts where id = $1 for update", [identity.accountId]);
+      const account = found.rows[0];
+      if (!account || !(await verifyPassword(account.password_hash, input.currentPassword))) throw new HttpError("portal_wrong_password", 403);
+      const nextUsername = input.newUsername ?? account.username;
+      const nextHash = input.newPassword ? await hashPassword(input.newPassword) : account.password_hash;
+      try {
+        await client.query(
+          "update portal_accounts set username = $2, password_hash = $3, credentials_changed_at = now() where id = $1",
+          [identity.accountId, nextUsername, nextHash],
+        );
+      } catch (error) {
+        if (isPostgresUniqueViolation(error)) throw new HttpError("portal_username_taken", 409);
+        throw error;
+      }
+      if (input.newPassword) await client.query("delete from portal_sessions where account_id = $1 and token_hash <> $2", [identity.accountId, sha256(token)]);
+      return nextUsername;
+    });
+    this.limiter.reset(key);
+    return { username };
   }
 
   // ── Catálogo y pedidos ─────────────────────────────────────────────────────
@@ -256,13 +335,18 @@ export class PortalService {
   }
 
   private catalogItem(row: CatalogRow): CatalogItem {
-    const { orderUnit, factor, label } = orderUnitOf(row.unit, row.packageKind, row.unitsPerPackage);
+    const { orderUnit, factor, label, kgPerUnit } = orderUnitOf(row.unit, row.packageKind, row.unitsPerPackage);
+    const rules = productRules(row.name);
     return {
       productId: row.id,
       name: row.name,
       orderUnit,
       unitLabel: label,
-      price: (Math.round(Number(row.price) * factor * 10_000) / 10_000).toFixed(4).replace(/0{1,2}$/, ""),
+      pricePerKg: rules.priceOnRequest || kgPerUnit === null ? null : trimPrice(Number(row.price)),
+      kgPerUnit,
+      price: rules.priceOnRequest ? null : trimPrice(Number(row.price) * factor),
+      priceOnRequest: rules.priceOnRequest,
+      leadDays: rules.leadDays,
       taxRate: String(Number(row.taxRate)),
     };
   }
@@ -273,8 +357,6 @@ export class PortalService {
   }
 
   async createOrder(identity: PortalIdentity, input: PortalOrderInput): Promise<PortalOrderView> {
-    const window = orderWindow(this.now(), identity.cutoffTime);
-    if (input.deliveryDate < window.minDate || input.deliveryDate > window.maxDate) throw new HttpError("portal_date_not_allowed", 409);
     const view = await withTenantTransaction(this.pool, this.tenant(identity), async (client) => {
       const recent = await client.query<{ n: number }>(
         "select count(*)::int n from portal_orders where account_id = $1 and created_at > now() - interval '24 hours'",
@@ -283,31 +365,36 @@ export class PortalService {
       if ((recent.rows[0]?.n ?? 0) >= MAX_ORDERS_PER_DAY) throw new HttpError("portal_too_many_orders", 429);
       const rows = await this.catalogRows(client, identity.contactId, input.lines.map((line) => line.productId));
       const byId = new Map(rows.map((row) => [row.id, row]));
+      // Antelación: la del producto que más pide (p. ej. ajo/cebolla pelados: 48 h).
+      const lead = Math.max(1, ...rows.map((row) => productRules(row.name).leadDays));
+      const window = orderWindow(this.now(), identity.cutoffTime, lead);
+      if (input.deliveryDate < window.minDate || input.deliveryDate > window.maxDate) throw new HttpError("portal_date_not_allowed", 409);
       let subtotal = 0;
       let tax = 0;
       const priced = input.lines.map((line) => {
         const row = byId.get(line.productId);
         if (!row) throw new HttpError("portal_product_unavailable", 422);
         const item = this.catalogItem(row);
-        const lineCents = cents(Number(line.quantity) * Number(item.price) * 100);
+        // Verdura "a consultar": se pide sin precio y no suma al total.
+        const lineCents = item.price === null ? 0 : cents(Number(line.quantity) * Number(item.price) * 100);
         subtotal += lineCents;
         tax += cents((lineCents * Number(item.taxRate)) / 100);
         return { row, item, quantity: line.quantity, lineCents };
       });
       const created = await client.query<{ id: string }>(
-        `insert into portal_orders(company_id, contact_id, account_id, delivery_date, slots, wants_invoice, notes, subtotal, tax_total, total)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) returning id`,
-        [identity.companyId, identity.contactId, identity.accountId, input.deliveryDate, input.slots, input.wantsInvoice, input.notes,
+        `insert into portal_orders(company_id, contact_id, account_id, delivery_date, delivery_from, delivery_to, wants_invoice, notes, subtotal, tax_total, total)
+         values ($1, $2, $3, $4, $5::time, $6::time, $7, $8, $9, $10, $11) returning id`,
+        [identity.companyId, identity.contactId, identity.accountId, input.deliveryDate, input.deliveryFrom, input.deliveryTo, input.wantsInvoice, input.notes,
           money(subtotal), money(tax), money(subtotal + tax)],
       );
       const id = created.rows[0]!.id;
       let position = 1;
       for (const line of priced) {
         await client.query(
-          `insert into portal_order_lines(company_id, order_id, position, product_id, description, unit, quantity, unit_price, tax_rate, line_subtotal)
-           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+          `insert into portal_order_lines(company_id, order_id, position, product_id, description, unit, quantity, unit_price, tax_rate, line_subtotal, price_on_request, price_per_kg, kg_per_unit)
+           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
           [identity.companyId, id, position++, line.row.id, line.item.name.slice(0, 200), line.item.orderUnit, line.quantity,
-            line.item.price, line.item.taxRate, money(line.lineCents)],
+            line.item.price ?? "0", line.item.taxRate, money(line.lineCents), line.item.priceOnRequest, line.item.pricePerKg, line.item.kgPerUnit],
         );
       }
       return this.loadOrder(client, id);
@@ -315,7 +402,7 @@ export class PortalService {
     void this.notifier?.newOrder({
       contactName: identity.contactName,
       deliveryDate: view.deliveryDate,
-      slots: slotsText(view.slots),
+      slots: view.timeText,
       wantsInvoice: view.wantsInvoice,
       lines: view.lines.length,
       total: view.total,
@@ -329,12 +416,12 @@ export class PortalService {
 
   private async loadOrders(client: PoolClient, where: string, params: unknown[], limit = 100): Promise<AdminPortalOrder[]> {
     const orders = await client.query<{
-      id: string; contactId: string; contactName: string; status: AdminPortalOrder["status"]; deliveryDate: string; slots: string[];
+      id: string; contactId: string; contactName: string; status: AdminPortalOrder["status"]; deliveryDate: string; deliveryFrom: string | null; deliveryTo: string | null; slots: string[];
       wantsInvoice: boolean; notes: string | null; rejectReason: string | null; subtotal: string; taxTotal: string; total: string;
       createdAt: string; confirmedOrderId: string | null; decidedByName: string | null; realStatus: string | null; deliveredAt: string | null;
     }>(
       `select o.id, o.contact_id "contactId", coalesce(c.trade_name, c.legal_name) "contactName", o.status, o.delivery_date::text "deliveryDate",
-              o.slots, o.wants_invoice "wantsInvoice", o.notes, o.reject_reason "rejectReason", o.subtotal::text subtotal,
+              to_char(o.delivery_from, 'HH24:MI') "deliveryFrom", to_char(o.delivery_to, 'HH24:MI') "deliveryTo", o.slots, o.wants_invoice "wantsInvoice", o.notes, o.reject_reason "rejectReason", o.subtotal::text subtotal,
               o.tax_total::text "taxTotal", o.total::text total, o.created_at::text "createdAt", o.confirmed_order_id "confirmedOrderId",
               o.decided_by_name "decidedByName", co.status "realStatus", co.delivered_at::text "deliveredAt"
          from portal_orders o
@@ -346,8 +433,9 @@ export class PortalService {
       params,
     );
     if (!orders.rowCount) return [];
-    const lines = await client.query<{ orderId: string; productId: string; description: string; unit: string; quantity: string; unitPrice: string; lineSubtotal: string }>(
-      `select order_id "orderId", product_id "productId", description, unit, quantity::text quantity, unit_price::text "unitPrice", line_subtotal::text "lineSubtotal"
+    const lines = await client.query<{ orderId: string; productId: string; description: string; unit: string; quantity: string; unitPrice: string; lineSubtotal: string; priceOnRequest: boolean; pricePerKg: string | null; kgPerUnit: string | null }>(
+      `select order_id "orderId", product_id "productId", description, unit, quantity::text quantity, unit_price::text "unitPrice", line_subtotal::text "lineSubtotal",
+              price_on_request "priceOnRequest", price_per_kg::text "pricePerKg", kg_per_unit::text "kgPerUnit"
          from portal_order_lines where order_id = any($1::uuid[]) order by position`,
       [orders.rows.map((row) => row.id)],
     );
@@ -360,7 +448,7 @@ export class PortalService {
       }
       return {
         id: row.id, state, status: row.status, contactId: row.contactId, contactName: row.contactName, deliveryDate: row.deliveryDate,
-        slots: row.slots, wantsInvoice: row.wantsInvoice, notes: row.notes, rejectReason: row.rejectReason, subtotal: row.subtotal,
+        deliveryFrom: row.deliveryFrom, deliveryTo: row.deliveryTo, timeText: windowText(row.deliveryFrom, row.deliveryTo) || slotsText(row.slots), wantsInvoice: row.wantsInvoice, notes: row.notes, rejectReason: row.rejectReason, subtotal: row.subtotal,
         taxTotal: row.taxTotal, total: row.total, createdAt: row.createdAt, confirmedOrderId: row.confirmedOrderId,
         decidedByName: row.decidedByName,
         lines: lines.rows.filter((line) => line.orderId === row.id).map(({ orderId: _orderId, ...line }) => line),
@@ -431,7 +519,7 @@ export class PortalService {
         if (patch.isActive !== undefined) await client.query("update portal_accounts set is_active = $2 where contact_id = $1", [contactId, patch.isActive]);
         if (patch.resetPassword) {
           await client.query(
-            "update portal_accounts set password_hash = $2, failed_attempts = 0, locked_until = null where contact_id = $1",
+            "update portal_accounts set password_hash = $2, failed_attempts = 0, locked_until = null, credentials_changed_at = null where contact_id = $1",
             [contactId, passwordHash],
           );
           await client.query("delete from portal_sessions where account_id = (select id from portal_accounts where contact_id = $1)", [contactId]);
@@ -468,7 +556,7 @@ export class PortalService {
       if (order.status !== "pending") throw new HttpError("conflict", 409);
       const lock = await client.query("select 1 from portal_orders where id = $1 and status = 'pending' for update", [id]);
       if (!lock.rowCount) throw new HttpError("conflict", 409);
-      const slots = slotsText(order.slots);
+      const slots = order.timeText;
       const notes = [
         "Pedido del portal del cliente.",
         slots ? `Reparto pedido (orientativo): ${slots}.` : "",
@@ -483,7 +571,7 @@ export class PortalService {
         lines: [],
       };
       const lineRows = await client.query<{ product_id: string; description: string; unit: "kg" | "bolsa" | "unidad"; quantity: string }>(
-        "select product_id, description, unit, quantity::text quantity from portal_order_lines where order_id = $1 order by position",
+        "select product_id, description || case when price_on_request then ' (precio a consultar)' else '' end description, unit, quantity::text quantity from portal_order_lines where order_id = $1 order by position",
         [id],
       );
       input.lines = lineRows.rows.map((line) => ({ productId: line.product_id, description: line.description, unit: line.unit, quantity: line.quantity }));

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { productRules, validDeliveryWindow, windowText } from "../src/portal/rules.js";
 import { addDays, madridNow, orderWindow, slotsText } from "../src/portal/window.js";
 
 test("madridNow usa la hora de Madrid (invierno UTC+1)", () => {
@@ -26,4 +27,31 @@ test("addDays cruza fin de mes y de año", () => {
 
 test("slotsText ignora franjas desconocidas", () => {
   assert.equal(slotsText(["07-09", "xx", "13-15"]), "7:00 – 9:00, 13:00 – 15:00");
+});
+
+test("la antelación de 48 h retrasa la primera fecha un día más", () => {
+  const now = new Date("2026-12-12T10:00:00Z");
+  assert.equal(orderWindow(now, "18:00", 1).minDate, "2026-12-13");
+  assert.equal(orderWindow(now, "18:00", 2).minDate, "2026-12-14");
+  assert.equal(orderWindow(new Date("2026-12-12T18:00:00Z"), "18:00", 2).minDate, "2026-12-15");
+});
+
+test("reglas por producto: solo patata, ajo y cebolla llevan precio; ajo/cebolla pelados, 48 h", () => {
+  assert.deepEqual(productRules("Patata agria 2,5 kg"), { priceOnRequest: false, leadDays: 1 });
+  assert.deepEqual(productRules("Ajo pelado"), { priceOnRequest: false, leadDays: 2 });
+  assert.deepEqual(productRules("CEBOLLA PELADA"), { priceOnRequest: false, leadDays: 2 });
+  assert.deepEqual(productRules("Cebollas peladas 5 kg"), { priceOnRequest: false, leadDays: 2 });
+  assert.deepEqual(productRules("Cebolla sin pelar"), { priceOnRequest: false, leadDays: 1 });
+  assert.deepEqual(productRules("Zanahoria"), { priceOnRequest: true, leadDays: 1 });
+  assert.deepEqual(productRules("Pimiento verde"), { priceOnRequest: true, leadDays: 1 });
+});
+
+test("horario libre: de/hasta con mínimo de 15 min y dentro del reparto", () => {
+  assert.equal(validDeliveryWindow("09:30", "10:00"), true);
+  assert.equal(validDeliveryWindow("12:00", "14:00"), true);
+  assert.equal(validDeliveryWindow("10:00", "10:10"), false);
+  assert.equal(validDeliveryWindow("14:00", "12:00"), false);
+  assert.equal(validDeliveryWindow("04:00", "06:00"), false);
+  assert.equal(validDeliveryWindow("9:30", "10:00"), false);
+  assert.equal(windowText("09:30:00", "10:00:00"), "09:30 – 10:00");
 });

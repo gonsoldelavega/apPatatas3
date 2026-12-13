@@ -7,7 +7,7 @@ import type { RouteHandler } from "../http/router.js";
 import { json } from "../http/response.js";
 import { bearerToken } from "../http/request.js";
 import type { OrdersService } from "../workspace/orders.js";
-import { validatePortalOrder, type PortalService } from "./service.js";
+import { validateCredentials, validatePortalOrder, type PortalService } from "./service.js";
 
 function portalToken(request: IncomingMessage): string {
   const header = request.headers.authorization;
@@ -41,7 +41,10 @@ export function createPortalRoutes(service: PortalService): RouteHandler {
       await service.logout(identity, token);
       return json(response, 200, { ok: true }), true;
     }
-    if (path === "/portal/me" && method === "GET") return json(response, 200, service.me(identity)), true;
+    if (path === "/portal/me" && method === "GET") return json(response, 200, await service.me(identity)), true;
+    if (path === "/portal/account/credentials" && method === "POST") {
+      return json(response, 200, await service.changeCredentials(identity, token, validateCredentials(await readJson(request, 2_000)))), true;
+    }
     if (path === "/portal/catalog" && method === "GET") return json(response, 200, { items: await service.catalog(identity) }), true;
     if (path === "/portal/orders" && method === "GET") return json(response, 200, { items: await service.listOrders(identity) }), true;
     if (path === "/portal/orders" && method === "POST") {

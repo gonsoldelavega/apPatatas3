@@ -19,7 +19,7 @@
 .portal-card { background: var(--pt-card); border: 1px solid var(--pt-line); border-radius: 14px; padding: 16px; margin: 12px 0; width: 100%; }
 .portal-primary { background: var(--pt-accent) !important; color: var(--pt-accent-ink) !important; border-color: var(--pt-accent) !important; font-weight: 700; width: 100%; margin-top: 8px; }
 .portal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0; }
-.portal-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 4px 0 8px; }
+.portal-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 4px 0 8px; }
 .portal-tabs button.is-on, .portal-segment button.is-on, .portal-chips button.is-on { background: var(--pt-accent); color: var(--pt-accent-ink); border-color: var(--pt-accent); font-weight: 700; }
 .portal-note { background: #e6f1ea; border-radius: 10px; padding: 10px 12px; margin: 8px 0; font-size: .95rem; }
 .portal-note--warn { background: var(--pt-warn-bg); color: var(--pt-warn); }
@@ -39,6 +39,12 @@
 .portal-badge { font-size: .8rem; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: #e6f1ea; color: var(--pt-accent); }
 .portal-order--received .portal-badge { background: var(--pt-warn-bg); color: var(--pt-warn); }
 .portal-order--rejected .portal-badge, .portal-order--cancelled .portal-badge { background: #f6dede; color: var(--pt-err); }
+.portal-price--ask { color: var(--pt-warn) !important; }
+.portal-lead { color: var(--pt-warn) !important; font-weight: 600; font-size: .85rem !important; }
+.portal-ask { color: var(--pt-warn); font-style: normal; font-weight: 600; white-space: nowrap; }
+.portal-ok { color: var(--pt-accent); font-weight: 600; }
+.portal-times { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .portal-times label { margin: 0; }
+.portal-welcome { display: grid; gap: 8px; } .portal-welcome p { margin: 0; }
 .portal-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 .portal-done { text-align: center; display: grid; gap: 8px; }
 @media (prefers-color-scheme: dark) {

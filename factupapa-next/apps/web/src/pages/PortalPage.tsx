@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  PortalApiError, STATE_LABEL, estimate, euro, formatDate, portalApi, portalSession,
+  PortalApiError, STATE_LABEL, estimate, euro, formatDate, portalApi, portalSession, quantityText,
   type PortalMe, type PortalOrder, type PortalProduct,
 } from "../portal/portalApi";
 
@@ -12,7 +12,9 @@ const ERROR_TEXT: Record<string, string> = {
   portal_date_not_allowed: "Esa fecha ya no está disponible. Elige otra.",
   portal_product_unavailable: "Algún producto ya no está disponible. Recarga la página.",
   portal_too_many_orders: "Has enviado muchos pedidos hoy. Llámanos para el resto.",
-  invalid_request: "Revisa los datos del pedido.",
+  portal_wrong_password: "La contraseña actual no es correcta.",
+  portal_username_taken: "Ese usuario ya está cogido. Prueba con otro.",
+  invalid_request: "Revisa los datos (usuario de 3 a 40 caracteres sin espacios, contraseña de al menos 8).",
 };
 const errorText = (error: unknown): string =>
   error instanceof PortalApiError ? (ERROR_TEXT[error.code] ?? "No se pudo completar. Inténtalo de nuevo.") : "Sin conexión. Inténtalo de nuevo.";
@@ -43,6 +45,11 @@ function LoginForm({ onLogged }: { onLogged: () => void }) {
   );
 }
 
+const kgText = (value: number): string => String(Math.round(value * 1000) / 1000).replace(".", ",");
+const EARLIEST = "05:00";
+const LATEST = "23:00";
+const minutesOf = (hhmm: string): number => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+
 function OrderForm({ me, products, quantities, setQuantities, onSent }: {
   me: PortalMe;
   products: PortalProduct[];
@@ -50,16 +57,20 @@ function OrderForm({ me, products, quantities, setQuantities, onSent }: {
   setQuantities: (next: Record<string, number>) => void;
   onSent: () => void;
 }) {
-  const [date, setDate] = useState(me.minDate);
-  const [slots, setSlots] = useState<string[]>([]);
+  const [pickedDate, setPickedDate] = useState(me.minDate);
+  const [from, setFrom] = useState("08:00");
+  const [to, setTo] = useState("14:00");
   const [wantsInvoice, setWantsInvoice] = useState(true);
   const [notes, setNotes] = useState("");
   const result = useMemo(() => estimate(products, quantities), [products, quantities]);
+  const minDate = me.minDateByLead[String(result.lead)] ?? me.minDate;
+  const date = pickedDate < minDate ? minDate : pickedDate;
   const queryClient = useQueryClient();
   const send = useMutation({
     mutationFn: () => portalApi.createOrder({
       deliveryDate: date,
-      slots,
+      deliveryFrom: from,
+      deliveryTo: to,
       wantsInvoice,
       notes: notes.trim() || null,
       lines: result.lines.map((line) => ({ productId: line.product.productId, quantity: String(line.quantity) })),
@@ -67,7 +78,6 @@ function OrderForm({ me, products, quantities, setQuantities, onSent }: {
     onSuccess: async () => {
       setQuantities({});
       setNotes("");
-      setSlots([]);
       await queryClient.invalidateQueries({ queryKey: ["portal", "orders"] });
       onSent();
     },
@@ -76,8 +86,8 @@ function OrderForm({ me, products, quantities, setQuantities, onSent }: {
     const next = Math.max(0, Math.round(((quantities[product.productId] ?? 0) + delta) * 100) / 100);
     setQuantities({ ...quantities, [product.productId]: next });
   };
-  const toggleSlot = (value: string) => setSlots(slots.includes(value) ? slots.filter((slot) => slot !== value) : [...slots, value]);
-  const ready = result.lines.length > 0 && slots.length > 0 && date >= me.minDate && date <= me.maxDate;
+  const timeOk = from >= EARLIEST && to <= LATEST && minutesOf(to) - minutesOf(from) >= 15;
+  const ready = result.lines.length > 0 && timeOk && date >= minDate && date <= me.maxDate;
 
   return (
     <>
@@ -90,15 +100,26 @@ function OrderForm({ me, products, quantities, setQuantities, onSent }: {
         {products.length === 0 && <p className="portal-muted">Todavía no tienes productos activos. Avísanos y los preparamos.</p>}
         {products.map((product) => {
           const quantity = quantities[product.productId] ?? 0;
+          const perUnit = product.orderUnit === "kg" ? 5 : 1;
           return (
             <article key={product.productId} className={`portal-product${quantity > 0 ? " portal-product--on" : ""}`}>
               <div className="portal-product__info">
                 <strong>{product.name}</strong>
-                <span>{product.unitLabel}</span>
-                <span className="portal-price">{euro(product.price)} <small>+ {Number(product.taxRate)} % IVA</small></span>
+                {product.priceOnRequest ? (
+                  <span className="portal-price portal-price--ask">Solicitar precio</span>
+                ) : product.pricePerKg ? (
+                  <span className="portal-price">{euro(product.pricePerKg)}/kg <small>+ {Number(product.taxRate)} % IVA</small></span>
+                ) : (
+                  <span className="portal-price">{euro(product.price ?? 0)}/{product.unitLabel} <small>+ {Number(product.taxRate)} % IVA</small></span>
+                )}
+                <span>
+                  {product.orderUnit === "bolsa" ? `Se pide por ${product.unitLabel}` : product.orderUnit === "kg" ? "Se pide en kg" : `Se pide por ${product.unitLabel}`}
+                  {quantity > 0 && product.orderUnit === "bolsa" && product.kgPerUnit ? ` · ${kgText(quantity * product.kgPerUnit)} kg` : ""}
+                </span>
+                {product.leadDays > 1 && <span className="portal-lead">Pídelo con 48 h de antelación</span>}
               </div>
               <div className="portal-stepper" role="group" aria-label={`Cantidad de ${product.name}`}>
-                <button type="button" onClick={() => step(product, product.orderUnit === "kg" ? -5 : -1)} disabled={quantity <= 0} aria-label="Quitar">−</button>
+                <button type="button" onClick={() => step(product, -perUnit)} disabled={quantity <= 0} aria-label="Quitar">−</button>
                 <input
                   inputMode="decimal"
                   value={quantity > 0 ? String(quantity).replace(".", ",") : ""}
@@ -109,7 +130,7 @@ function OrderForm({ me, products, quantities, setQuantities, onSent }: {
                   }}
                   aria-label={`Cantidad de ${product.name}`}
                 />
-                <button type="button" onClick={() => step(product, product.orderUnit === "kg" ? 5 : 1)} aria-label="Añadir">+</button>
+                <button type="button" onClick={() => step(product, perUnit)} aria-label="Añadir">+</button>
               </div>
             </article>
           );
@@ -122,8 +143,11 @@ function OrderForm({ me, products, quantities, setQuantities, onSent }: {
           <ul className="portal-lines">
             {result.lines.map((line) => (
               <li key={line.product.productId}>
-                <span>{String(line.quantity).replace(".", ",")} × {line.product.name} <small>({euro(line.product.price)})</small></span>
-                <strong>{euro(line.subtotal)}</strong>
+                <span>
+                  {quantityText(line.quantity, line.product.orderUnit, line.product.kgPerUnit)} · {line.product.name}
+                  {line.product.pricePerKg && <small> ({euro(line.product.pricePerKg)}/kg)</small>}
+                </span>
+                {line.onRequest ? <em className="portal-ask">a consultar</em> : <strong>{euro(line.subtotal)}</strong>}
               </li>
             ))}
           </ul>
@@ -132,20 +156,24 @@ function OrderForm({ me, products, quantities, setQuantities, onSent }: {
             <div><dt>IVA</dt><dd>{euro(result.tax)}</dd></div>
             <div className="portal-totals__total"><dt>Total</dt><dd>{euro(result.total)}</dd></div>
           </dl>
+          {result.hasOnRequest && <p className="portal-muted">Los productos «a consultar» no suman en el total: te diremos su precio al confirmar el pedido.</p>}
 
           <label>Día de entrega
-            <input type="date" value={date} min={me.minDate} max={me.maxDate} onChange={(e) => setDate(e.target.value)} />
+            <input type="date" value={date} min={minDate} max={me.maxDate} onChange={(e) => setPickedDate(e.target.value)} />
           </label>
+          {result.lead > 1 && <p className="portal-note portal-note--warn">Ajo o cebolla pelados: necesitamos 48 h de antelación. Primer día disponible: {formatDate(minDate)}.</p>}
           <fieldset>
-            <legend>Franjas de reparto que prefieres</legend>
-            <div className="portal-chips">
-              {me.slots.map((slot) => (
-                <button type="button" key={slot.value} aria-pressed={slots.includes(slot.value)} className={slots.includes(slot.value) ? "is-on" : ""} onClick={() => toggleSlot(slot.value)}>
-                  {slot.label}
-                </button>
-              ))}
+            <legend>¿A qué horas podemos entregarte?</legend>
+            <div className="portal-times">
+              <label>Desde
+                <input type="time" step={900} min={EARLIEST} max={LATEST} value={from} onChange={(e) => setFrom(e.target.value)} />
+              </label>
+              <label>Hasta
+                <input type="time" step={900} min={EARLIEST} max={LATEST} value={to} onChange={(e) => setTo(e.target.value)} />
+              </label>
             </div>
-            <p className="portal-muted">Es una indicación orientativa para nosotros, no una obligación: intentamos ajustarnos pero el reparto puede variar.</p>
+            <p className="portal-muted">Pon el margen que te vale (por ejemplo de 09:30 a 10:00). Es orientativo para nosotros, no una obligación: intentamos ajustarnos pero el reparto puede variar.</p>
+            {!timeOk && <p className="portal-error">Pon un horario entre las 05:00 y las 23:00, con al menos 15 minutos de margen.</p>}
           </fieldset>
           <fieldset>
             <legend>Documento</legend>
@@ -160,9 +188,8 @@ function OrderForm({ me, products, quantities, setQuantities, onSent }: {
           </label>
           {send.isError && <p role="alert" className="portal-error">{errorText(send.error)}</p>}
           <button className="portal-primary" type="button" disabled={!ready || send.isPending} onClick={() => send.mutate()}>
-            {send.isPending ? "Enviando…" : `Enviar pedido · ${euro(result.total)}`}
+            {send.isPending ? "Enviando…" : result.total > 0 ? `Enviar pedido · ${euro(result.total)}` : "Enviar pedido"}
           </button>
-          {slots.length === 0 && <p className="portal-muted">Elige al menos una franja de reparto.</p>}
         </section>
       )}
     </>
@@ -183,16 +210,20 @@ function History({ products, onRepeat }: { products: PortalProduct[]; onRepeat: 
   const spent = items.filter((order) => order.state !== "rejected" && order.state !== "cancelled").reduce((sum, order) => sum + Number(order.total), 0);
   return (
     <>
-      <p className="portal-note">{items.length} pedidos · {euro(spent)} en total (IVA incl.)</p>
+      <p className="portal-note">{items.length} pedidos · {euro(spent)} en total (IVA incl., sin contar productos a consultar)</p>
       {items.map((order) => (
         <article key={order.id} className={`portal-card portal-order portal-order--${order.state}`}>
           <header>
             <strong>Para el {formatDate(order.deliveryDate)}</strong>
             <span className="portal-badge">{STATE_LABEL[order.state]}</span>
           </header>
+          {order.timeText && <p className="portal-muted">Horario orientativo: {order.timeText} h</p>}
           <ul className="portal-lines">
             {order.lines.map((line, index) => (
-              <li key={index}><span>{Number(line.quantity)} × {line.description}</span><strong>{euro(line.lineSubtotal)}</strong></li>
+              <li key={index}>
+                <span>{quantityText(Number(line.quantity), line.unit, line.kgPerUnit ? Number(line.kgPerUnit) : null)} · {line.description}</span>
+                {line.priceOnRequest ? <em className="portal-ask">a consultar</em> : <strong>{euro(line.lineSubtotal)}</strong>}
+              </li>
             ))}
           </ul>
           <p className="portal-muted">{order.wantsInvoice ? "Con factura" : "Solo albarán"} · Total {euro(order.total)} (IVA incl.)</p>
@@ -209,10 +240,67 @@ function History({ products, onRepeat }: { products: PortalProduct[]; onRepeat: 
   );
 }
 
+function AccountForm({ me, onDone }: { me: PortalMe; onDone: () => void }) {
+  const queryClient = useQueryClient();
+  const [current, setCurrent] = useState("");
+  const [username, setUsername] = useState(me.username);
+  const [password, setPassword] = useState("");
+  const [again, setAgain] = useState("");
+  const [saved, setSaved] = useState(false);
+  const change = useMutation({
+    mutationFn: () => portalApi.changeCredentials({
+      currentPassword: current,
+      ...(username.trim().toLowerCase() !== me.username ? { newUsername: username.trim() } : {}),
+      ...(password ? { newPassword: password } : {}),
+    }),
+    onSuccess: async () => {
+      setCurrent(""); setPassword(""); setAgain(""); setSaved(true);
+      await queryClient.invalidateQueries({ queryKey: ["portal", "me"] });
+      onDone();
+    },
+  });
+  const nothing = username.trim().toLowerCase() === me.username && !password;
+  const mismatch = password !== again;
+  const tooShort = password.length > 0 && password.length < 8;
+  return (
+    <form className="portal-card" onSubmit={(event) => { event.preventDefault(); setSaved(false); change.mutate(); }}>
+      <h2>Mi cuenta</h2>
+      <p className="portal-muted">Puedes cambiar tu usuario y tu contraseña cuando quieras. Para hacerlo te pedimos la contraseña actual.</p>
+      <label>Usuario
+        <input value={username} onChange={(e) => setUsername(e.target.value)} autoCapitalize="none" autoCorrect="off" autoComplete="username" />
+      </label>
+      <p className="portal-muted">Letras, números, punto, guion o guion bajo (de 3 a 40).</p>
+      <label>Contraseña nueva (deja en blanco para no cambiarla)
+        <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
+      </label>
+      {tooShort && <p className="portal-error">Mínimo 8 caracteres.</p>}
+      {password && (
+        <label>Repite la contraseña nueva
+          <input type="password" value={again} onChange={(e) => setAgain(e.target.value)} autoComplete="new-password" />
+        </label>
+      )}
+      {password && again && mismatch && <p className="portal-error">Las contraseñas no coinciden.</p>}
+      <label>Contraseña actual
+        <input type="password" value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" required />
+      </label>
+      {change.isError && <p role="alert" className="portal-error">{errorText(change.error)}</p>}
+      {saved && <p role="status" className="portal-ok">Guardado. A partir de ahora entra con tus datos nuevos.</p>}
+      <button className="portal-primary" type="submit" disabled={change.isPending || nothing || mismatch || tooShort || !current}>
+        {change.isPending ? "Guardando…" : "Guardar cambios"}
+      </button>
+    </form>
+  );
+}
+
+const PROMPT_KEY = "factupapa_portal_account_prompt";
+const promptSeen = (username: string): boolean => { try { return localStorage.getItem(`${PROMPT_KEY}:${username}`) === "1"; } catch { return false; } };
+const markPromptSeen = (username: string): void => { try { localStorage.setItem(`${PROMPT_KEY}:${username}`, "1"); } catch { /* nada */ } };
+
 export function PortalPage() {
   const queryClient = useQueryClient();
   const [loggedIn, setLoggedIn] = useState(() => Boolean(portalSession.get()));
-  const [tab, setTab] = useState<"order" | "history">("order");
+  const [tab, setTab] = useState<"order" | "history" | "account">("order");
+  const [promptDismissed, setPromptDismissed] = useState(false);
   const [quantities, setQuantities] = useState<Record<string, number>>({});
   const [sent, setSent] = useState(false);
   const me = useQuery({ queryKey: ["portal", "me"], queryFn: () => portalApi.me(), enabled: loggedIn, retry: false });
@@ -243,7 +331,16 @@ export function PortalPage() {
       <nav className="portal-tabs" aria-label="Secciones">
         <button type="button" className={tab === "order" ? "is-on" : ""} onClick={() => { setTab("order"); setSent(false); }}>Hacer pedido</button>
         <button type="button" className={tab === "history" ? "is-on" : ""} onClick={() => setTab("history")}>Mis pedidos</button>
+        <button type="button" className={tab === "account" ? "is-on" : ""} onClick={() => setTab("account")}>Mi cuenta</button>
       </nav>
+      {me.data && !me.data.credentialsChanged && !promptDismissed && !promptSeen(me.data.username) && tab !== "account" && (
+        <section className="portal-card portal-welcome" role="status">
+          <h2>Bienvenido 👋</h2>
+          <p>Tu usuario es <strong>{me.data.username}</strong>. Si quieres, puedes cambiar ahora tu usuario y tu contraseña por otros que recuerdes mejor.</p>
+          <button className="portal-primary" type="button" onClick={() => { markPromptSeen(me.data!.username); setPromptDismissed(true); setTab("account"); }}>Cambiar usuario y contraseña</button>
+          <button type="button" onClick={() => { markPromptSeen(me.data!.username); setPromptDismissed(true); }}>Ahora no</button>
+        </section>
+      )}
       {(me.isLoading || catalog.isLoading) && <p className="portal-muted">Cargando…</p>}
       {(me.isError || catalog.isError) && !(me.error instanceof PortalApiError && me.error.status === 401) && <p role="alert" className="portal-error">No se pudo cargar. Recarga la página.</p>}
       {me.data && tab === "order" && sent && (
@@ -258,6 +355,7 @@ export function PortalPage() {
         <OrderForm me={me.data} products={products} quantities={quantities} setQuantities={setQuantities} onSent={() => { setSent(true); window.scrollTo({ top: 0 }); }} />
       )}
       {me.data && tab === "history" && <History products={products} onRepeat={repeat} />}
+      {me.data && tab === "account" && <AccountForm me={me.data} onDone={() => markPromptSeen(me.data!.username)} />}
     </main>
   );
 }
