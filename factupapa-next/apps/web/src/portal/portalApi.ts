@@ -105,6 +105,23 @@ export interface PortalOrderInput {
   lines: Array<{ productId: string; quantity: string }>;
 }
 
+export interface PortalStanding {
+  id: string;
+  weekday: number;
+  deliveryFrom: string;
+  deliveryTo: string;
+  wantsInvoice: boolean;
+  notes: string | null;
+  isActive: boolean;
+  nextDate: string;
+  lines: Array<{ productId: string; name: string; quantity: string }>;
+}
+export const WEEKDAYS = ["", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"];
+/** «los lunes», «los sábados»… */
+export const everyWeekday = (weekday: number): string => `los ${WEEKDAYS[weekday]!.endsWith("s") ? WEEKDAYS[weekday] : `${WEEKDAYS[weekday]}s`}`;
+/** Día de la semana ISO (1 = lunes … 7 = domingo) de una fecha YYYY-MM-DD. */
+export const isoWeekday = (date: string): number => new Date(`${date}T12:00:00`).getDay() || 7;
+
 export interface PortalDocuments {
   deliveryNotes: Array<{ id: string; label: string; date: string; total: string }>;
   invoices: Array<{ id: string; label: string; date: string; total: string; paid: boolean }>;
@@ -118,6 +135,10 @@ async function fetchBlob(path: string): Promise<Blob> {
 }
 
 export const portalApi = {
+  standing: () => request<{ items: PortalStanding[] }>("GET", "/portal/standing"),
+  createStanding: (input: Omit<PortalOrderInput, "deliveryDate"> & { weekday: number }) => request<{ items: PortalStanding[] }>("POST", "/portal/standing", input),
+  setStandingActive: (id: string, isActive: boolean) => request<{ items: PortalStanding[] }>("PATCH", `/portal/standing/${id}`, { isActive }),
+  removeStanding: (id: string) => request<{ items: PortalStanding[] }>("DELETE", `/portal/standing/${id}`),
   documents: () => request<PortalDocuments>("GET", "/portal/documents"),
   productImage: (productId: string) => fetchBlob(`/portal/products/${productId}/image`),
   /** Abre un PDF propio en otra pestaña (la ventana se abre antes para que el móvil no la bloquee). */

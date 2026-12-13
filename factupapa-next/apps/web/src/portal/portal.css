@@ -53,6 +53,9 @@
 .portal-docs { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
 .portal-docs li { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .portal-docs small { display: block; color: var(--pt-muted); }
+.portal-check { display: flex !important; align-items: flex-start; gap: 10px; font-weight: 600; } .portal-check input { width: 22px; height: 22px; min-height: 0; flex: none; margin-top: 2px; }
+.portal-check small { display: block; color: var(--pt-muted); font-weight: 400; }
+.portal-standing { display: grid; gap: 2px; padding: 10px 0; border-top: 1px solid var(--pt-line); } .portal-standing--off { opacity: .65; }
 .portal-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 .portal-done { text-align: center; display: grid; gap: 8px; }
 @media (prefers-color-scheme: dark) {

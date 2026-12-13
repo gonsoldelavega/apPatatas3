@@ -12,6 +12,7 @@ import { createWorkspaceRoutes } from "./workspace/routes.js";
 import { createPortalAdminRoutes, createPortalRoutes } from "./portal/routes.js";
 import { PortalService } from "./portal/service.js";
 import { PortalDocumentsService } from "./portal/documents.js";
+import { PortalStandingService } from "./portal/standing.js";
 import { ProductImagesService } from "./portal/images.js";
 import { CompositeNotifier, TelegramNotifier } from "./portal/notify.js";
 import { NotesService } from "./workspace/notes.js";
@@ -140,6 +141,11 @@ const portal = new PortalService(
       ])
     : undefined,
 );
+// Pedidos fijos semanales: cada 15 minutos se crean los que toquen (quedan «por confirmar»).
+const portalStanding = new PortalStandingService(database.pool, portal);
+const standingTimer = setInterval(() => void portalStanding.generateDue().catch((error: unknown) => log("warn", { event: "portal.standing.run_failed", error: error instanceof Error ? error.message : "unknown" })), 15 * 60_000);
+standingTimer.unref();
+setTimeout(() => void portalStanding.generateDue().catch(() => undefined), 90_000).unref();
 // Biblioteca de Drive: lista de archivos de la carpeta de gestión (necesita la conexión de Google con permiso de lectura).
 const driveLibrary = gmail
   ? new DriveLibraryService(database.pool, {
@@ -198,7 +204,7 @@ const server = createApp({
   },
   routes: [
     // Portal de pedidos (va primero: su sesión es propia): rutas del cliente (/portal/*, sesión propia) y del equipo (/portal-admin/*).
-    createPortalRoutes(portal, new PortalDocumentsService(database.pool, deliveryNotes, invoices), productImages),
+    createPortalRoutes(portal, new PortalDocumentsService(database.pool, deliveryNotes, invoices), productImages, portalStanding),
     createPortalAdminRoutes(auth, portal, ordersService, productImages),
     createTeamRoutes(auth, new TeamService(database.pool)),
     createGmailRoutes(auth, gmail, finance, config.authCookieSecure),

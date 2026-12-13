@@ -9,6 +9,7 @@ import { bearerToken } from "../http/request.js";
 import type { OrdersService } from "../workspace/orders.js";
 import { validateCredentials, validatePortalOrder, type PortalService } from "./service.js";
 import type { PortalDocumentsService } from "./documents.js";
+import { validateStanding, type PortalStandingService } from "./standing.js";
 import { validateImageBody, type ProductImagesService } from "./images.js";
 
 function portalToken(request: IncomingMessage): string {
@@ -20,7 +21,7 @@ function portalToken(request: IncomingMessage): string {
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 /** Rutas del cliente (portal de pedidos). Su sesión es propia: no sirve para la app del equipo. */
-export function createPortalRoutes(service: PortalService, documents?: PortalDocumentsService, images?: ProductImagesService): RouteHandler {
+export function createPortalRoutes(service: PortalService, documents?: PortalDocumentsService, images?: ProductImagesService, standing?: PortalStandingService): RouteHandler {
   return async ({ request, response, url }) => {
     const path = url.pathname;
     if (!path.startsWith("/portal/")) return false;
@@ -46,6 +47,20 @@ export function createPortalRoutes(service: PortalService, documents?: PortalDoc
     if (path === "/portal/me" && method === "GET") return json(response, 200, await service.me(identity)), true;
     if (path === "/portal/account/credentials" && method === "POST") {
       return json(response, 200, await service.changeCredentials(identity, token, validateCredentials(await readJson(request, 2_000)))), true;
+    }
+    if (standing && path === "/portal/standing" && method === "GET") return json(response, 200, { items: await standing.list(identity) }), true;
+    if (standing && path === "/portal/standing" && method === "POST") {
+      return json(response, 201, { items: await standing.create(identity, validateStanding(await readJson(request, 20_000))) }), true;
+    }
+    if (standing && (match = path.match(/^\/portal\/standing\/([^/]+)$/))) {
+      const id = requireUuid(match[1]);
+      if (method === "DELETE") return json(response, 200, { items: await standing.remove(identity, id) }), true;
+      if (method === "PATCH") {
+        const body = await readJson(request, 200);
+        assertAllowedKeys(body, ["isActive"]);
+        if (typeof body.isActive !== "boolean") throw new HttpError("invalid_request", 400);
+        return json(response, 200, { items: await standing.setActive(identity, id, body.isActive) }), true;
+      }
     }
     if (documents && path === "/portal/documents" && method === "GET") return json(response, 200, await documents.list(identity)), true;
     if (documents && (match = path.match(/^\/portal\/documents\/(delivery-notes|invoices)\/([^/]+)\/pdf$/)) && method === "GET") {

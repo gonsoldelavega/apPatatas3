@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { estimate, euro, quantityText, type PortalProduct } from "./portalApi";
+import { estimate, euro, everyWeekday, isoWeekday, quantityText, type PortalProduct } from "./portalApi";
 
 const patata: PortalProduct = { productId: "a", name: "Patata", orderUnit: "bolsa", unitLabel: "bolsa de 2,5 kg", price: "3.625", pricePerKg: "1.45", kgPerUnit: 2.5, priceOnRequest: false, unavailable: false, imageVersion: null, leadDays: 1, taxRate: "4" };
 const zanahoria: PortalProduct = { productId: "z", name: "Zanahoria", orderUnit: "kg", unitLabel: "kg", price: null, pricePerKg: null, kgPerUnit: 1, priceOnRequest: true, unavailable: false, imageVersion: null, leadDays: 1, taxRate: "4" };
@@ -26,6 +26,15 @@ describe("estimate", () => {
   });
   it("un producto agotado no entra en el cálculo aunque tenga cantidad", () => {
     expect(estimate([{ ...patata, unavailable: true }], { a: 10 }).lines).toHaveLength(0);
+  });
+  it("plural del día", () => {
+    expect(everyWeekday(1)).toBe("los lunes");
+    expect(everyWeekday(3)).toBe("los miércoles");
+    expect(everyWeekday(6)).toBe("los sábados");
+  });
+  it("día de la semana ISO", () => {
+    expect(isoWeekday("2026-12-14")).toBe(1);
+    expect(isoWeekday("2026-12-20")).toBe(7);
   });
   it("textos de cantidad", () => {
     expect(quantityText(4, "bolsa", 2.5)).toBe("4 bolsas (10 kg)");

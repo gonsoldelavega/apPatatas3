@@ -17,6 +17,7 @@ import { createWorkspaceRoutes } from "../../src/workspace/routes.js";
 import { createPortalAdminRoutes, createPortalRoutes } from "../../src/portal/routes.js";
 import { PortalDocumentsService } from "../../src/portal/documents.js";
 import { ProductImagesService } from "../../src/portal/images.js";
+import { isoWeekday, PortalStandingService } from "../../src/portal/standing.js";
 import { DeliveryNoteService } from "../../src/delivery-notes/service.js";
 import { InvoiceService } from "../../src/invoices/service.js";
 import { PortalService } from "../../src/portal/service.js";
@@ -41,6 +42,7 @@ let customerId = "";
 let productId = "";
 let unpricedId = "";
 let ownerIdentity: SessionIdentity;
+let standingService: PortalStandingService;
 const deliveryNotes = () => new DeliveryNoteService(api.pool);
 let carrotId = "";
 let garlicId = "";
@@ -132,6 +134,7 @@ before(async () => {
   const sent: unknown[] = [];
   const portal = new PortalService(api.pool, { newOrder: async (summary) => { sent.push(summary); } });
   Reflect.set(globalThis, "portalSent", sent);
+  standingService = new PortalStandingService(api.pool, portal);
   server = createApp({
     database: api,
     auth,
@@ -146,7 +149,7 @@ before(async () => {
         orders,
         ledger: new LedgerService(api.pool),
       }),
-      createPortalRoutes(portal, new PortalDocumentsService(api.pool, new DeliveryNoteService(api.pool), new InvoiceService(api.pool)), new ProductImagesService(api.pool)),
+      createPortalRoutes(portal, new PortalDocumentsService(api.pool, new DeliveryNoteService(api.pool), new InvoiceService(api.pool)), new ProductImagesService(api.pool), standingService),
       createPortalAdminRoutes(auth, portal, orders, new ProductImagesService(api.pool)),
     ],
   });
@@ -441,4 +444,34 @@ test("fotos de producto: se validan los bytes, las sube el equipo y solo las ve 
   assert.equal(avail.items.find((item: { productId: string }) => item.productId === productId).hasImage, true);
   assert.equal((await call("DELETE", `/portal-admin/products/${productId}/image`, ownerToken)).status, 200);
   assert.equal((await portalCall("GET", `/portal/products/${productId}/image`, portalToken)).status, 404);
+});
+
+test("pedido fijo semanal: se crea una plantilla y cada semana aparece un pedido por confirmar, sin duplicados", async () => {
+  const weekday = isoWeekday(futureDate(2));
+  const body = { weekday, deliveryFrom: "09:00", deliveryTo: "11:00", wantsInvoice: false, notes: "Los de siempre", lines: [{ productId, quantity: "40" }] };
+  const create = (payload: unknown) => portalCall("POST", "/portal/standing", portalToken, payload);
+  assert.equal((await create({ ...body, weekday: 9 })).status, 400);
+  assert.equal((await create({ ...body, lines: [{ productId: unpricedId, quantity: "1" }] })).status, 422, "solo productos de su catálogo");
+  assert.equal((await create({ ...body, price: 1 })).status, 400);
+  const created = await create(body);
+  assert.equal(created.status, 201);
+  const list = (await read(created)).items;
+  assert.equal(list.length, 1);
+  assert.equal(list[0].lines[0].name, "Patata agria");
+  assert.equal(list[0].nextDate, futureDate(2));
+  const pendingBefore = (await read(await call("GET", "/portal-admin/orders/count", ownerToken))).pending;
+  assert.equal(await standingService.generateDue(), 1);
+  assert.equal((await read(await call("GET", "/portal-admin/orders/count", ownerToken))).pending, pendingBefore + 1);
+  const pending = (await read(await call("GET", "/portal-admin/orders?status=pending", ownerToken))).items;
+  const generated = pending.find((order: { notes: string | null }) => order.notes?.includes("Pedido fijo semanal"));
+  assert.ok(generated);
+  assert.equal(generated.deliveryDate, futureDate(2));
+  assert.equal(generated.wantsInvoice, false);
+  assert.equal(await standingService.generateDue(), 0, "no se duplica en la misma semana");
+  const id = list[0].id as string;
+  assert.equal((await portalCall("PATCH", `/portal/standing/${id}`, portalToken, { isActive: false })).status, 200);
+  assert.equal((await portalCall("DELETE", `/portal/standing/${id}`, portalToken)).status, 200);
+  assert.equal((await read(await portalCall("GET", "/portal/standing", portalToken))).items.length, 0);
+  assert.equal((await portalCall("DELETE", `/portal/standing/${id}`, portalToken)).status, 404);
+  assert.equal((await portalCall("GET", "/portal/standing")).status, 401);
 });

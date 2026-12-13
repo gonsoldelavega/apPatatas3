@@ -369,13 +369,13 @@ export class PortalService {
       (await this.catalogRows(client, identity.contactId)).map((row) => this.catalogItem(row)));
   }
 
-  async createOrder(identity: PortalIdentity, input: PortalOrderInput): Promise<PortalOrderView> {
+  async createOrder(identity: PortalIdentity, input: PortalOrderInput, options: { system?: boolean } = {}): Promise<PortalOrderView> {
     const view = await withTenantTransaction(this.pool, this.tenant(identity), async (client) => {
       const recent = await client.query<{ n: number }>(
         "select count(*)::int n from portal_orders where account_id = $1 and created_at > now() - interval '24 hours'",
         [identity.accountId],
       );
-      if ((recent.rows[0]?.n ?? 0) >= MAX_ORDERS_PER_DAY) throw new HttpError("portal_too_many_orders", 429);
+      if (!options.system && (recent.rows[0]?.n ?? 0) >= MAX_ORDERS_PER_DAY) throw new HttpError("portal_too_many_orders", 429);
       const rows = await this.catalogRows(client, identity.contactId, input.lines.map((line) => line.productId));
       const byId = new Map(rows.map((row) => [row.id, row]));
       // Antelación: la del producto que más pide (p. ej. ajo/cebolla pelados: 48 h).

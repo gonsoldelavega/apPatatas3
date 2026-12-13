@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  PortalApiError, STATE_LABEL, estimate, euro, formatDate, portalApi, portalSession, quantityText,
+  PortalApiError, STATE_LABEL, estimate, everyWeekday, euro, formatDate, isoWeekday, portalApi, portalSession, quantityText,
   type PortalMe, type PortalOrder, type PortalProduct,
 } from "../portal/portalApi";
 
@@ -77,22 +77,24 @@ function OrderForm({ me, products, quantities, setQuantities, onSent, onRepeat }
   const [to, setTo] = useState("14:00");
   const [wantsInvoice, setWantsInvoice] = useState(true);
   const [notes, setNotes] = useState("");
+  const [weekly, setWeekly] = useState(false);
   const result = useMemo(() => estimate(products, quantities), [products, quantities]);
   const minDate = me.minDateByLead[String(result.lead)] ?? me.minDate;
   const date = pickedDate < minDate ? minDate : pickedDate;
   const queryClient = useQueryClient();
   const send = useMutation({
-    mutationFn: () => portalApi.createOrder({
-      deliveryDate: date,
-      deliveryFrom: from,
-      deliveryTo: to,
-      wantsInvoice,
-      notes: notes.trim() || null,
-      lines: result.lines.map((line) => ({ productId: line.product.productId, quantity: String(line.quantity) })),
-    }),
+    mutationFn: async () => {
+      const lines = result.lines.map((line) => ({ productId: line.product.productId, quantity: String(line.quantity) }));
+      const order = await portalApi.createOrder({ deliveryDate: date, deliveryFrom: from, deliveryTo: to, wantsInvoice, notes: notes.trim() || null, lines });
+      // «Repetir cada semana»: el pedido ya está enviado; si la plantilla falla, no se pierde nada.
+      if (weekly) await portalApi.createStanding({ weekday: isoWeekday(date), deliveryFrom: from, deliveryTo: to, wantsInvoice, notes: notes.trim() || null, lines }).catch(() => undefined);
+      return order;
+    },
     onSuccess: async () => {
       setQuantities({});
       setNotes("");
+      setWeekly(false);
+      await queryClient.invalidateQueries({ queryKey: ["portal", "standing"] });
       await queryClient.invalidateQueries({ queryKey: ["portal", "orders"] });
       onSent();
     },
@@ -209,6 +211,10 @@ function OrderForm({ me, products, quantities, setQuantities, onSent, onRepeat }
             </div>
             <p className="portal-muted">El precio es el mismo en ambos casos.</p>
           </fieldset>
+          <label className="portal-check">
+            <input type="checkbox" checked={weekly} onChange={(e) => setWeekly(e.target.checked)} />
+            <span>Repetir este pedido todos {everyWeekday(isoWeekday(date))} <small>(lo creamos solos cada semana y te lo confirmamos; lo puedes pausar cuando quieras)</small></span>
+          </label>
           <label>Comentario (opcional)
             <textarea rows={2} maxLength={500} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Por ejemplo: entregar por la puerta de atrás" />
           </label>
@@ -223,6 +229,33 @@ function OrderForm({ me, products, quantities, setQuantities, onSent, onRepeat }
   );
 }
 
+function StandingOrders() {
+  const queryClient = useQueryClient();
+  const standing = useQuery({ queryKey: ["portal", "standing"], queryFn: () => portalApi.standing() });
+  const refresh = (data: { items: unknown }) => queryClient.setQueryData(["portal", "standing"], data);
+  const toggle = useMutation({ mutationFn: (item: { id: string; isActive: boolean }) => portalApi.setStandingActive(item.id, item.isActive), onSuccess: refresh });
+  const remove = useMutation({ mutationFn: (id: string) => portalApi.removeStanding(id), onSuccess: refresh });
+  const items = standing.data?.items ?? [];
+  if (!items.length) return null;
+  return (
+    <section className="portal-card" aria-label="Pedidos fijos">
+      <h2>Pedidos fijos semanales</h2>
+      <p className="portal-muted">Cada semana creamos este pedido por ti y te lo confirmamos. Si algún día no lo necesitas, páusalo.</p>
+      {items.map((item) => (
+        <article key={item.id} className={`portal-standing${item.isActive ? "" : " portal-standing--off"}`}>
+          <strong>Todos {everyWeekday(item.weekday)} · {item.deliveryFrom} – {item.deliveryTo}</strong>
+          <span className="portal-muted">{item.lines.map((line) => `${String(Number(line.quantity)).replace(".", ",")} × ${line.name}`).join(", ")}</span>
+          <span className="portal-muted">{item.isActive ? `Próximo: ${formatDate(item.nextDate)}` : "En pausa"} · {item.wantsInvoice ? "Con factura" : "Solo albarán"}</span>
+          <div className="portal-actions">
+            <button type="button" disabled={toggle.isPending} onClick={() => toggle.mutate({ id: item.id, isActive: !item.isActive })}>{item.isActive ? "Pausar" : "Reanudar"}</button>
+            <button type="button" disabled={remove.isPending} onClick={() => { if (window.confirm("¿Quitar este pedido fijo?")) remove.mutate(item.id); }}>Quitar</button>
+          </div>
+        </article>
+      ))}
+    </section>
+  );
+}
+
 function History({ products, onRepeat }: { products: PortalProduct[]; onRepeat: (order: PortalOrder) => void }) {
   const queryClient = useQueryClient();
   const orders = useQuery({ queryKey: ["portal", "orders"], queryFn: () => portalApi.orders(), refetchInterval: 30_000 });
@@ -233,10 +266,11 @@ function History({ products, onRepeat }: { products: PortalProduct[]; onRepeat: 
   const available = new Set(products.map((product) => product.productId));
   if (orders.isLoading) return <p className="portal-muted">Cargando…</p>;
   const items = orders.data?.items ?? [];
-  if (!items.length) return <p className="portal-muted">Todavía no has hecho ningún pedido.</p>;
+  if (!items.length) return <><StandingOrders /><p className="portal-muted">Todavía no has hecho ningún pedido.</p></>;
   const spent = items.filter((order) => order.state !== "rejected" && order.state !== "cancelled").reduce((sum, order) => sum + Number(order.total), 0);
   return (
     <>
+      <StandingOrders />
       <p className="portal-note">{items.length} pedidos · {euro(spent)} en total (IVA incl., sin contar productos a consultar)</p>
       {items.map((order) => (
         <article key={order.id} className={`portal-card portal-order portal-order--${order.state}`}>

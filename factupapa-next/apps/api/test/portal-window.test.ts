@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { productRules, validDeliveryWindow, windowText } from "../src/portal/rules.js";
+import { isoWeekday, nextOccurrence } from "../src/portal/standing.js";
 import { addDays, madridNow, orderWindow, slotsText } from "../src/portal/window.js";
 
 test("madridNow usa la hora de Madrid (invierno UTC+1)", () => {
@@ -54,4 +55,12 @@ test("horario libre: de/hasta con mínimo de 15 min y dentro del reparto", () =>
   assert.equal(validDeliveryWindow("04:00", "06:00"), false);
   assert.equal(validDeliveryWindow("9:30", "10:00"), false);
   assert.equal(windowText("09:30:00", "10:00:00"), "09:30 – 10:00");
+});
+
+test("pedidos fijos: día ISO y próxima fecha estrictamente futura", () => {
+  assert.equal(isoWeekday("2026-12-14"), 1, "lunes");
+  assert.equal(isoWeekday("2026-12-20"), 7, "domingo");
+  assert.equal(nextOccurrence("2026-12-13", 1), "2026-12-14");
+  assert.equal(nextOccurrence("2026-12-14", 1), "2026-12-21", "si hoy es ese día, el siguiente es el de la semana que viene");
+  assert.equal(nextOccurrence("2026-12-30", 5), "2027-01-01");
 });
