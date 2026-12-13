@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { estimate, euro, quantityText, type PortalProduct } from "./portalApi";
 
-const patata: PortalProduct = { productId: "a", name: "Patata", orderUnit: "bolsa", unitLabel: "bolsa de 2,5 kg", price: "3.625", pricePerKg: "1.45", kgPerUnit: 2.5, priceOnRequest: false, leadDays: 1, taxRate: "4" };
-const zanahoria: PortalProduct = { productId: "z", name: "Zanahoria", orderUnit: "kg", unitLabel: "kg", price: null, pricePerKg: null, kgPerUnit: 1, priceOnRequest: true, leadDays: 1, taxRate: "4" };
+const patata: PortalProduct = { productId: "a", name: "Patata", orderUnit: "bolsa", unitLabel: "bolsa de 2,5 kg", price: "3.625", pricePerKg: "1.45", kgPerUnit: 2.5, priceOnRequest: false, unavailable: false, leadDays: 1, taxRate: "4" };
+const zanahoria: PortalProduct = { productId: "z", name: "Zanahoria", orderUnit: "kg", unitLabel: "kg", price: null, pricePerKg: null, kgPerUnit: 1, priceOnRequest: true, unavailable: false, leadDays: 1, taxRate: "4" };
 const ajo: PortalProduct = { ...patata, productId: "j", name: "Ajo pelado", leadDays: 2 };
 
 describe("estimate", () => {
@@ -23,6 +23,9 @@ describe("estimate", () => {
     expect(result.lead).toBe(2);
     expect(estimate([patata], { a: 1 }).lead).toBe(1);
     expect(result.subtotal).toBe(36.25 + 3.63);
+  });
+  it("un producto agotado no entra en el cálculo aunque tenga cantidad", () => {
+    expect(estimate([{ ...patata, unavailable: true }], { a: 10 }).lines).toHaveLength(0);
   });
   it("textos de cantidad", () => {
     expect(quantityText(4, "bolsa", 2.5)).toBe("4 bolsas (10 kg)");

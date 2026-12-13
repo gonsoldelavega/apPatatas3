@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { useState } from "react";
 import { ordersApi } from "../api/workspace";
 import { EmptyState } from "../ui/EmptyState";
-import { PortalOrdersInbox, usePortalPending } from "../workspace/PortalOrdersInbox";
+import { PortalAvailability, PortalOrdersInbox, usePortalPending } from "../workspace/PortalOrdersInbox";
 import { NewOrderForm } from "../workspace/NewOrderForm";
 import { OrderCard } from "../workspace/OrderCard";
 import { groupOrders, longDayLabel } from "../workspace/helpers";
@@ -55,7 +55,7 @@ export function OrdersPage() {
       </div>
 
       {tab === "portal" ? (
-        <PortalOrdersInbox />
+        <><PortalOrdersInbox /><PortalAvailability /></>
       ) : orders.isLoading ? (
         <p className="form-hint">Cargando pedidos…</p>
       ) : orders.isError ? (

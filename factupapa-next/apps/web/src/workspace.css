@@ -745,3 +745,4 @@
 .portal-access__cutoff { display: grid; gap: 4px; font-weight: 600; max-width: 220px; }
 .portal-access__secret { border: 2px dashed #b9770e; border-radius: 12px; padding: 12px; display: grid; gap: 6px; background: #fff8e6; color: #3d2a00; }
 .portal-access__secret code { font-size: 1.05rem; user-select: all; }
+.portal-avail { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }

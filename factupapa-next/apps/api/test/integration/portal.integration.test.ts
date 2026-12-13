@@ -357,3 +357,30 @@ test("el cliente cambia usuario y contraseña con su contraseña actual", async 
   assert.equal((await portalCall("POST", "/portal/login", undefined, { username, password })).status, 401, "los datos antiguos ya no valen");
   assert.equal((await portalCall("POST", "/portal/login", undefined, { username: "barroyal.test", password: "nueva-clave-segura" })).status, 200);
 });
+
+test("producto agotado: se ve en el catálogo pero no se puede pedir; los socios lo gestionan", async () => {
+  const list = await read(await call("GET", "/portal-admin/availability", partnerToken));
+  assert.ok(list.items.some((item: { productId: string }) => item.productId === productId));
+  assert.equal((await call("PUT", `/portal-admin/products/${productId}/availability`, partnerToken, { available: false })).status, 200);
+  const catalog = await read(await portalCall("GET", "/portal/catalog", portalToken));
+  assert.equal(catalog.items.find((item: { productId: string }) => item.productId === productId).unavailable, true);
+  const blocked = await portalCall("POST", "/portal/orders", portalToken, {
+    deliveryDate: futureDate(5), deliveryFrom: "09:00", deliveryTo: "11:00", wantsInvoice: true, lines: [{ productId, quantity: "10" }],
+  });
+  assert.equal(blocked.status, 422);
+  assert.equal((await call("PUT", `/portal-admin/products/${productId}/availability`, otherToken, { available: true })).status, 404, "otra empresa no toca productos ajenos");
+  assert.equal((await call("PUT", `/portal-admin/products/${productId}/availability`, ownerToken, { available: true })).status, 200);
+  assert.equal((await read(await portalCall("GET", "/portal/catalog", portalToken))).items.find((item: { productId: string }) => item.productId === productId).unavailable, false);
+});
+
+test("pedido mínimo por cliente: bloquea por debajo, no se exige si hay verdura a consultar", async () => {
+  assert.equal((await call("PUT", `/portal-admin/contacts/${customerId}/account`, ownerToken, { minOrder: 50 })).status, 200);
+  assert.equal((await call("PUT", `/portal-admin/contacts/${customerId}/account`, partnerToken, { minOrder: 1 })).status, 403, "solo el maestro fija mínimos");
+  assert.equal((await read(await portalCall("GET", "/portal/me", portalToken))).minOrder, "50.00");
+  const order = (lines: unknown[]) => portalCall("POST", "/portal/orders", portalToken, {
+    deliveryDate: futureDate(5), deliveryFrom: "09:00", deliveryTo: "11:00", wantsInvoice: true, lines,
+  });
+  assert.equal((await order([{ productId, quantity: "10" }])).status, 422, "14,50 € < 50 €");
+  assert.equal((await order([{ productId, quantity: "40" }])).status, 201, "58 € ≥ 50 €");
+  assert.equal((await order([{ productId, quantity: "10" }, { productId: carrotId, quantity: "5" }])).status, 201, "con verdura a consultar no se exige");
+});

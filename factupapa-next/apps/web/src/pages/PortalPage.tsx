@@ -12,6 +12,7 @@ const ERROR_TEXT: Record<string, string> = {
   portal_date_not_allowed: "Esa fecha ya no está disponible. Elige otra.",
   portal_product_unavailable: "Algún producto ya no está disponible. Recarga la página.",
   portal_too_many_orders: "Has enviado muchos pedidos hoy. Llámanos para el resto.",
+  portal_below_minimum: "El pedido no llega al importe mínimo.",
   portal_wrong_password: "La contraseña actual no es correcta.",
   portal_username_taken: "Ese usuario ya está cogido. Prueba con otro.",
   invalid_request: "Revisa los datos (usuario de 3 a 40 caracteres sin espacios, contraseña de al menos 8).",
@@ -50,12 +51,13 @@ const EARLIEST = "05:00";
 const LATEST = "23:00";
 const minutesOf = (hhmm: string): number => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
 
-function OrderForm({ me, products, quantities, setQuantities, onSent }: {
+function OrderForm({ me, products, quantities, setQuantities, onSent, onRepeat }: {
   me: PortalMe;
   products: PortalProduct[];
   quantities: Record<string, number>;
   setQuantities: (next: Record<string, number>) => void;
   onSent: () => void;
+  onRepeat: (order: PortalOrder) => void;
 }) {
   const [pickedDate, setPickedDate] = useState(me.minDate);
   const [from, setFrom] = useState("08:00");
@@ -86,8 +88,12 @@ function OrderForm({ me, products, quantities, setQuantities, onSent }: {
     const next = Math.max(0, Math.round(((quantities[product.productId] ?? 0) + delta) * 100) / 100);
     setQuantities({ ...quantities, [product.productId]: next });
   };
+  const history = useQuery({ queryKey: ["portal", "orders"], queryFn: () => portalApi.orders() });
+  const usual = history.data?.items.find((order) => order.state !== "rejected" && order.state !== "cancelled" && order.lines.some((line) => products.some((p) => p.productId === line.productId && !p.unavailable)));
+  const minOrder = Number(me.minOrder);
+  const belowMin = minOrder > 0 && !result.hasOnRequest && result.subtotal < minOrder;
   const timeOk = from >= EARLIEST && to <= LATEST && minutesOf(to) - minutesOf(from) >= 15;
-  const ready = result.lines.length > 0 && timeOk && date >= minDate && date <= me.maxDate;
+  const ready = result.lines.length > 0 && !belowMin && timeOk && date >= minDate && date <= me.maxDate;
 
   return (
     <>
@@ -96,13 +102,19 @@ function OrderForm({ me, products, quantities, setQuantities, onSent }: {
           ? `Ya ha pasado tu hora límite (${me.cutoffTime}). El primer día disponible es el ${formatDate(me.minDate)}.`
           : `Puedes pedir para mañana hasta las ${me.cutoffTime}. Pasada esa hora, para pasado mañana.`}
       </p>
+      {minOrder > 0 && <p className="portal-note">Pedido mínimo: {euro(minOrder)} (sin IVA).</p>}
+      {usual && result.lines.length === 0 && (
+        <button type="button" className="portal-usual" onClick={() => onRepeat(usual)}>
+          ↻ Lo de siempre · tu último pedido ({formatDate(usual.deliveryDate)})
+        </button>
+      )}
       <section aria-label="Productos" className="portal-products">
         {products.length === 0 && <p className="portal-muted">Todavía no tienes productos activos. Avísanos y los preparamos.</p>}
         {products.map((product) => {
           const quantity = quantities[product.productId] ?? 0;
           const perUnit = product.orderUnit === "kg" ? 5 : 1;
           return (
-            <article key={product.productId} className={`portal-product${quantity > 0 ? " portal-product--on" : ""}`}>
+            <article key={product.productId} className={`portal-product${quantity > 0 && !product.unavailable ? " portal-product--on" : ""}${product.unavailable ? " portal-product--off" : ""}`}>
               <div className="portal-product__info">
                 <strong>{product.name}</strong>
                 {product.priceOnRequest ? (
@@ -118,7 +130,7 @@ function OrderForm({ me, products, quantities, setQuantities, onSent }: {
                 </span>
                 {product.leadDays > 1 && <span className="portal-lead">Pídelo con 48 h de antelación</span>}
               </div>
-              <div className="portal-stepper" role="group" aria-label={`Cantidad de ${product.name}`}>
+              {product.unavailable ? <span className="portal-badge portal-badge--off">Agotado hoy</span> : <div className="portal-stepper" role="group" aria-label={`Cantidad de ${product.name}`}>
                 <button type="button" onClick={() => step(product, -perUnit)} disabled={quantity <= 0} aria-label="Quitar">−</button>
                 <input
                   inputMode="decimal"
@@ -131,7 +143,7 @@ function OrderForm({ me, products, quantities, setQuantities, onSent }: {
                   aria-label={`Cantidad de ${product.name}`}
                 />
                 <button type="button" onClick={() => step(product, perUnit)} aria-label="Añadir">+</button>
-              </div>
+              </div>}
             </article>
           );
         })}
@@ -186,6 +198,7 @@ function OrderForm({ me, products, quantities, setQuantities, onSent }: {
           <label>Comentario (opcional)
             <textarea rows={2} maxLength={500} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Por ejemplo: entregar por la puerta de atrás" />
           </label>
+          {belowMin && <p className="portal-error">Te faltan {euro(minOrder - result.subtotal)} (sin IVA) para llegar al pedido mínimo de {euro(minOrder)}.</p>}
           {send.isError && <p role="alert" className="portal-error">{errorText(send.error)}</p>}
           <button className="portal-primary" type="button" disabled={!ready || send.isPending} onClick={() => send.mutate()}>
             {send.isPending ? "Enviando…" : result.total > 0 ? `Enviar pedido · ${euro(result.total)}` : "Enviar pedido"}
@@ -316,7 +329,7 @@ export function PortalPage() {
 
   const repeat = (order: PortalOrder) => {
     const next: Record<string, number> = {};
-    for (const line of order.lines) if (products.some((product) => product.productId === line.productId)) next[line.productId] = Number(line.quantity);
+    for (const line of order.lines) if (products.some((product) => product.productId === line.productId && !product.unavailable)) next[line.productId] = Number(line.quantity);
     setQuantities(next);
     setTab("order");
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -352,7 +365,7 @@ export function PortalPage() {
         </section>
       )}
       {me.data && catalog.data && tab === "order" && !sent && (
-        <OrderForm me={me.data} products={products} quantities={quantities} setQuantities={setQuantities} onSent={() => { setSent(true); window.scrollTo({ top: 0 }); }} />
+        <OrderForm me={me.data} products={products} quantities={quantities} setQuantities={setQuantities} onRepeat={repeat} onSent={() => { setSent(true); window.scrollTo({ top: 0 }); }} />
       )}
       {me.data && tab === "history" && <History products={products} onRepeat={repeat} />}
       {me.data && tab === "account" && <AccountForm me={me.data} onDone={() => markPromptSeen(me.data!.username)} />}

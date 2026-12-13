@@ -44,6 +44,8 @@ export interface PortalMe {
   maxDate: string;
   afterCutoff: boolean;
   username: string;
+  /** Pedido mínimo (base sin IVA); "0.00" = sin mínimo. */
+  minOrder: string;
   /** false hasta que el cliente cambia (o se le restablece) usuario/contraseña. */
   credentialsChanged: boolean;
   /** Primer día posible según antelación: "1" = desde mañana, "2" = 48 h. */
@@ -59,6 +61,8 @@ export interface PortalProduct {
   pricePerKg: string | null;
   kgPerUnit: number | null;
   priceOnRequest: boolean;
+  /** Agotado: se ve pero no se puede pedir. */
+  unavailable: boolean;
   leadDays: number;
   taxRate: string;
 }
@@ -121,7 +125,7 @@ export function estimate(items: PortalProduct[], quantities: Record<string, numb
   const lines: Array<{ product: PortalProduct; quantity: number; subtotal: number; onRequest: boolean }> = [];
   for (const product of items) {
     const quantity = quantities[product.productId] ?? 0;
-    if (!(quantity > 0)) continue;
+    if (!(quantity > 0) || product.unavailable) continue;
     // Verdura "solicitar precio": va en el pedido pero no suma al total.
     const lineCents = product.price === null ? 0 : Math.round(quantity * Number(product.price) * 100);
     subtotal += lineCents;

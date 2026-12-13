@@ -66,6 +66,40 @@ function PendingCard({ order }: { order: PortalAdminOrder }) {
   );
 }
 
+/** Qué productos pueden pedir los clientes hoy: un toque marca «agotado» (se ve, pero no se puede pedir). */
+export function PortalAvailability() {
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const list = useQuery({ queryKey: ["portalAdmin", "availability"], queryFn: () => portalAdminApi.availability(), retry: false });
+  const toggle = useMutation({
+    mutationFn: (item: { productId: string; unavailable: boolean }) => portalAdminApi.setAvailable(item.productId, item.unavailable),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["portalAdmin", "availability"] }),
+    onError: () => toast.show("No se pudo cambiar."),
+  });
+  const items = list.data?.items ?? [];
+  if (items.length === 0) return null;
+  return (
+    <section className="portal-inbox" aria-label="Disponibilidad en el portal">
+      <h2>Disponibilidad en el portal</h2>
+      <p className="form-hint">Toca un producto para marcarlo como agotado: los clientes lo verán «Agotado hoy» y no podrán pedirlo.</p>
+      <div className="portal-avail">
+        {items.map((item) => (
+          <button
+            key={item.productId}
+            type="button"
+            aria-pressed={item.unavailable}
+            className={`compact-action${item.unavailable ? " compact-action--danger" : ""}`}
+            disabled={toggle.isPending}
+            onClick={() => toggle.mutate({ productId: item.productId, unavailable: item.unavailable })}
+          >
+            {item.unavailable ? "✕ " : "✓ "}{item.name}
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 /** Pedidos enviados por los clientes desde el portal, pendientes de confirmar. */
 export function PortalOrdersInbox({ compact = false }: { compact?: boolean }) {
   const orders = useQuery({

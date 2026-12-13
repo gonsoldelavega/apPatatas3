@@ -70,6 +70,14 @@ export function createPortalAdminRoutes(auth: AuthApplication, service: PortalSe
       return json(response, 200, { items: await service.adminOrders(identity, url.searchParams.get("status") ?? "pending") }), true;
     }
     if (path === "/portal-admin/orders/count" && method === "GET") return json(response, 200, await service.pendingCount(identity)), true;
+    if (path === "/portal-admin/availability" && method === "GET") return json(response, 200, { items: await service.availability(identity) }), true;
+    if ((match = path.match(/^\/portal-admin\/products\/([^/]+)\/availability$/)) && method === "PUT") {
+      const body = await readJson(request, 200);
+      assertAllowedKeys(body, ["available"]);
+      if (typeof body.available !== "boolean") throw new HttpError("invalid_request", 400);
+      await service.setAvailability(identity, requireUuid(match[1]), body.available);
+      return json(response, 200, { ok: true }), true;
+    }
     if ((match = path.match(/^\/portal-admin\/orders\/([^/]+)\/confirm$/)) && method === "POST") {
       const body = await readJson(request, 1_000);
       assertAllowedKeys(body, ["deliverer"]);
@@ -85,7 +93,8 @@ export function createPortalAdminRoutes(auth: AuthApplication, service: PortalSe
       if (method === "GET") return json(response, 200, { account: await service.getAccount(identity, contactId) }), true;
       if (method === "PUT") {
         const body = await readJson(request, 1_000);
-        assertAllowedKeys(body, ["cutoffTime", "isActive", "resetPassword"]);
+        assertAllowedKeys(body, ["cutoffTime", "isActive", "resetPassword", "minOrder"]);
+        if (body.minOrder !== undefined && (typeof body.minOrder !== "number" || !Number.isFinite(body.minOrder) || body.minOrder < 0 || body.minOrder > 100000)) throw new HttpError("invalid_request", 400);
         if (body.cutoffTime !== undefined && (typeof body.cutoffTime !== "string" || !TIME.test(body.cutoffTime))) throw new HttpError("invalid_request", 400);
         if (body.isActive !== undefined && typeof body.isActive !== "boolean") throw new HttpError("invalid_request", 400);
         if (body.resetPassword !== undefined && typeof body.resetPassword !== "boolean") throw new HttpError("invalid_request", 400);
@@ -93,6 +102,7 @@ export function createPortalAdminRoutes(auth: AuthApplication, service: PortalSe
           ...(body.cutoffTime !== undefined ? { cutoffTime: body.cutoffTime as string } : {}),
           ...(body.isActive !== undefined ? { isActive: body.isActive as boolean } : {}),
           ...(body.resetPassword !== undefined ? { resetPassword: body.resetPassword as boolean } : {}),
+          ...(body.minOrder !== undefined ? { minOrder: (body.minOrder as number).toFixed(2) } : {}),
         })), true;
       }
     }

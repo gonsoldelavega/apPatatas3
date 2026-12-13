@@ -30,6 +30,7 @@ export class HttpError extends Error {
       | "portal_too_many_orders"
       | "portal_date_not_allowed"
       | "portal_product_unavailable"
+      | "portal_below_minimum"
       | "portal_wrong_password"
       | "portal_username_taken"
       | "portal_account_locked",

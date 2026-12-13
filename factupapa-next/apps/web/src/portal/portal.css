@@ -45,6 +45,8 @@
 .portal-ok { color: var(--pt-accent); font-weight: 600; }
 .portal-times { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .portal-times label { margin: 0; }
 .portal-welcome { display: grid; gap: 8px; } .portal-welcome p { margin: 0; }
+.portal-product--off { opacity: .6; } .portal-badge--off { background: #f6dede; color: var(--pt-err); flex: none; }
+.portal-usual { width: 100%; text-align: left; font-weight: 700; border-color: var(--pt-accent) !important; color: var(--pt-accent) !important; margin: 4px 0 8px; }
 .portal-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 .portal-done { text-align: center; display: grid; gap: 8px; }
 @media (prefers-color-scheme: dark) {

@@ -236,6 +236,8 @@ test("socios: ven y confirman pedidos del portal, pero no gestionan accesos de c
   assert.equal(evaluate("GET", "/portal-admin/orders/count").allowed, true);
   assert.equal(evaluate("POST", `/portal-admin/orders/${id}/confirm`).allowed, true);
   assert.equal(evaluate("POST", `/portal-admin/orders/${id}/reject`).allowed, true);
+  assert.equal(evaluate("GET", "/portal-admin/availability").allowed, true);
+  assert.equal(evaluate("PUT", `/portal-admin/products/${id}/availability`).allowed, true);
   assert.equal(evaluate("GET", `/portal-admin/contacts/${id}/account`).allowed, false);
   assert.equal(evaluate("PUT", `/portal-admin/contacts/${id}/account`).allowed, false);
 });

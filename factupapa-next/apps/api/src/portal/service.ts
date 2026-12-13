@@ -51,6 +51,8 @@ export interface CatalogItem {
   /** Precio por unidad de pedido, sin IVA (null si el precio es "a consultar"). */
   price: string | null;
   priceOnRequest: boolean;
+  /** El equipo lo ha marcado como agotado: se ve pero no se puede pedir. */
+  unavailable: boolean;
   /** Días mínimos de antelación (1 = desde mañana, 2 = 48 h). */
   leadDays: number;
   taxRate: string;
@@ -109,6 +111,8 @@ export interface PortalAccountView {
   username: string;
   isActive: boolean;
   cutoffTime: string;
+  /** Pedido mínimo (base, sin IVA). "0.00" = sin mínimo. */
+  minOrder: string;
   lastLoginAt: string | null;
 }
 
@@ -206,6 +210,7 @@ interface CatalogRow {
   unitsPerPackage: string | null;
   price: string;
   taxRate: string;
+  unavailable: boolean;
 }
 
 export class PortalService {
@@ -271,14 +276,15 @@ export class PortalService {
   async me(identity: PortalIdentity) {
     const window = orderWindow(this.now(), identity.cutoffTime);
     const account = await withTenantTransaction(this.pool, this.tenant(identity), (client) =>
-      client.query<{ username: string; changed: boolean }>(
-        "select username, credentials_changed_at is not null changed from portal_accounts where id = $1",
+      client.query<{ username: string; changed: boolean; minOrder: string }>(
+        "select username, credentials_changed_at is not null changed, min_order::text \"minOrder\" from portal_accounts where id = $1",
         [identity.accountId],
       ));
     return {
       name: identity.contactName,
       username: account.rows[0]?.username ?? "",
       credentialsChanged: account.rows[0]?.changed ?? false,
+      minOrder: account.rows[0]?.minOrder ?? "0.00",
       cutoffTime: identity.cutoffTime.slice(0, 5),
       minDate: window.minDate,
       maxDate: window.maxDate,
@@ -322,7 +328,8 @@ export class PortalService {
   private async catalogRows(client: PoolClient, contactId: string, productIds?: string[]): Promise<CatalogRow[]> {
     const result = await client.query<CatalogRow>(
       `select p.id, p.name, p.unit, p.package_kind "packageKind", p.units_per_package::text "unitsPerPackage",
-              cpp.price::text price, p.tax_rate::text "taxRate"
+              cpp.price::text price, p.tax_rate::text "taxRate",
+              exists(select 1 from portal_unavailable u where u.company_id = p.company_id and u.product_id = p.id) unavailable
          from products p
          join contact_product_prices cpp
            on cpp.company_id = p.company_id and cpp.product_id = p.id and cpp.contact_id = $1
@@ -346,6 +353,7 @@ export class PortalService {
       kgPerUnit,
       price: rules.priceOnRequest ? null : trimPrice(Number(row.price) * factor),
       priceOnRequest: rules.priceOnRequest,
+      unavailable: row.unavailable,
       leadDays: rules.leadDays,
       taxRate: String(Number(row.taxRate)),
     };
@@ -373,7 +381,7 @@ export class PortalService {
       let tax = 0;
       const priced = input.lines.map((line) => {
         const row = byId.get(line.productId);
-        if (!row) throw new HttpError("portal_product_unavailable", 422);
+        if (!row || row.unavailable) throw new HttpError("portal_product_unavailable", 422);
         const item = this.catalogItem(row);
         // Verdura "a consultar": se pide sin precio y no suma al total.
         const lineCents = item.price === null ? 0 : cents(Number(line.quantity) * Number(item.price) * 100);
@@ -381,6 +389,9 @@ export class PortalService {
         tax += cents((lineCents * Number(item.taxRate)) / 100);
         return { row, item, quantity: line.quantity, lineCents };
       });
+      // Pedido mínimo: sobre lo que ya tiene precio; si lleva verdura «a consultar» no se puede saber el total, así que no se exige.
+      const minimum = Number((await client.query<{ m: string }>("select min_order::text m from portal_accounts where id = $1", [identity.accountId])).rows[0]?.m ?? 0);
+      if (minimum > 0 && !priced.some((line) => line.item.priceOnRequest) && subtotal < Math.round(minimum * 100)) throw new HttpError("portal_below_minimum", 422);
       const created = await client.query<{ id: string }>(
         `insert into portal_orders(company_id, contact_id, account_id, delivery_date, delivery_from, delivery_to, wants_invoice, notes, subtotal, tax_total, total)
          values ($1, $2, $3, $4, $5::time, $6::time, $7, $8, $9, $10, $11) returning id`,
@@ -476,7 +487,7 @@ export class PortalService {
   async getAccount(identity: SessionIdentity, contactId: string): Promise<PortalAccountView | null> {
     return withTenantTransaction(this.pool, identity, async (client) => {
       const result = await client.query<PortalAccountView>(
-        `select contact_id "contactId", username, is_active "isActive", to_char(cutoff_time, 'HH24:MI') "cutoffTime", last_login_at::text "lastLoginAt"
+        `select contact_id "contactId", username, is_active "isActive", to_char(cutoff_time, 'HH24:MI') "cutoffTime", min_order::text "minOrder", last_login_at::text "lastLoginAt"
            from portal_accounts where contact_id = $1`,
         [contactId],
       );
@@ -488,7 +499,7 @@ export class PortalService {
   async saveAccount(
     identity: SessionIdentity,
     contactId: string,
-    patch: { cutoffTime?: string; isActive?: boolean; resetPassword?: boolean },
+    patch: { cutoffTime?: string; isActive?: boolean; resetPassword?: boolean; minOrder?: string },
   ): Promise<PortalAccountView & { password?: string }> {
     const password = generatePassword();
     const passwordHash = await hashPassword(password);
@@ -516,6 +527,7 @@ export class PortalService {
         revealed = password;
       } else {
         if (patch.cutoffTime !== undefined) await client.query("update portal_accounts set cutoff_time = $2::time where contact_id = $1", [contactId, patch.cutoffTime]);
+        if (patch.minOrder !== undefined) await client.query("update portal_accounts set min_order = $2::numeric where contact_id = $1", [contactId, patch.minOrder]);
         if (patch.isActive !== undefined) await client.query("update portal_accounts set is_active = $2 where contact_id = $1", [contactId, patch.isActive]);
         if (patch.resetPassword) {
           await client.query(
@@ -527,11 +539,32 @@ export class PortalService {
         }
       }
       const view = await client.query<PortalAccountView>(
-        `select contact_id "contactId", username, is_active "isActive", to_char(cutoff_time, 'HH24:MI') "cutoffTime", last_login_at::text "lastLoginAt"
+        `select contact_id "contactId", username, is_active "isActive", to_char(cutoff_time, 'HH24:MI') "cutoffTime", min_order::text "minOrder", last_login_at::text "lastLoginAt"
            from portal_accounts where contact_id = $1`,
         [contactId],
       );
       return { ...view.rows[0]!, ...(revealed ? { password: revealed } : {}) };
+    });
+  }
+
+  /** Productos que se ofrecen en el portal (tienen precio para algún cliente) y si están marcados como agotados. */
+  async availability(identity: SessionIdentity): Promise<Array<{ productId: string; name: string; unavailable: boolean }>> {
+    return withTenantTransaction(this.pool, identity, async (client) => (await client.query<{ productId: string; name: string; unavailable: boolean }>(
+      `select p.id "productId", p.name,
+              exists(select 1 from portal_unavailable u where u.company_id = p.company_id and u.product_id = p.id) unavailable
+         from products p
+        where p.is_active = true
+          and exists(select 1 from contact_product_prices cpp where cpp.company_id = p.company_id and cpp.product_id = p.id and cpp.is_active = true)
+        order by lower(p.name)`,
+    )).rows);
+  }
+
+  async setAvailability(identity: SessionIdentity, productId: string, available: boolean): Promise<void> {
+    await withTenantTransaction(this.pool, identity, async (client) => {
+      const exists = await client.query("select 1 from products where id = $1", [productId]);
+      if (!exists.rowCount) throw new HttpError("not_found", 404);
+      if (available) await client.query("delete from portal_unavailable where product_id = $1", [productId]);
+      else await client.query("insert into portal_unavailable(company_id, product_id) values ($1, $2) on conflict do nothing", [identity.companyId, productId]);
     });
   }
 

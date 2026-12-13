@@ -21,6 +21,7 @@ export interface PortalAccount {
   username: string;
   isActive: boolean;
   cutoffTime: string;
+  minOrder: string;
   lastLoginAt: string | null;
   /** Solo viene al crear el acceso o al restablecer la contraseña. */
   password?: string;
@@ -36,8 +37,11 @@ export const portalAdminApi = {
     apiClient.request<PortalAdminOrder>(`/portal-admin/orders/${id}/confirm`, { method: "POST", body: json(deliverer ? { deliverer } : {}) }),
   reject: (id: string, reason: string) =>
     apiClient.request<PortalAdminOrder>(`/portal-admin/orders/${id}/reject`, { method: "POST", body: json({ reason }) }),
+  availability: () => apiClient.request<{ items: Array<{ productId: string; name: string; unavailable: boolean }> }>("/portal-admin/availability"),
+  setAvailable: (productId: string, available: boolean) =>
+    apiClient.request<{ ok: boolean }>(`/portal-admin/products/${productId}/availability`, { method: "PUT", body: json({ available }) }),
   account: (contactId: string) => apiClient.request<{ account: PortalAccount | null }>(`/portal-admin/contacts/${contactId}/account`),
-  saveAccount: (contactId: string, patch: { cutoffTime?: string; isActive?: boolean; resetPassword?: boolean }) =>
+  saveAccount: (contactId: string, patch: { cutoffTime?: string; isActive?: boolean; resetPassword?: boolean; minOrder?: number }) =>
     apiClient.request<PortalAccount>(`/portal-admin/contacts/${contactId}/account`, { method: "PUT", body: json(patch) }),
 };
 

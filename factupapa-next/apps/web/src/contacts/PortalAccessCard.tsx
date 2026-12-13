@@ -10,6 +10,7 @@ export function PortalAccessCard({ contactId, contactName }: { contactId: string
   const toast = useToast();
   const [revealed, setRevealed] = useState<PortalAccount | null>(null);
   const [cutoff, setCutoff] = useState<string | null>(null);
+  const [minOrder, setMinOrder] = useState<string | null>(null);
   const account = useQuery({ queryKey: ["portalAdmin", "account", contactId], queryFn: () => portalAdminApi.account(contactId) });
   const save = useMutation({
     mutationFn: (patch: Parameters<typeof portalAdminApi.saveAccount>[1]) => portalAdminApi.saveAccount(contactId, patch),
@@ -48,7 +49,11 @@ export function PortalAccessCard({ contactId, contactName }: { contactId: string
           <label className="portal-access__cutoff">Hora límite para pedir para mañana
             <input type="time" value={cutoff ?? current.cutoffTime} onChange={(e) => setCutoff(e.target.value)} />
           </label>
+          <label className="portal-access__cutoff">Pedido mínimo (€, sin IVA · 0 = sin mínimo)
+            <input inputMode="decimal" value={minOrder ?? String(Number(current.minOrder)).replace(".", ",")} onChange={(e) => setMinOrder(e.target.value)} />
+          </label>
           <div className="portal-inbox__actions">
+            <button type="button" className="compact-action" disabled={save.isPending || minOrder === null || !Number.isFinite(Number(minOrder.replace(",", "."))) || Number(minOrder.replace(",", ".")) < 0} onClick={() => save.mutate({ minOrder: Number((minOrder ?? "0").replace(",", ".")) }, { onSuccess: () => { setMinOrder(null); toast.show("Mínimo guardado."); } })}>Guardar mínimo</button>
             <button type="button" className="compact-action" disabled={save.isPending || cutoff === null || cutoff === current.cutoffTime} onClick={() => save.mutate({ cutoffTime: cutoff ?? current.cutoffTime }, { onSuccess: () => { setCutoff(null); toast.show("Hora límite guardada."); } })}>Guardar hora</button>
             <button type="button" className="compact-action" onClick={async () => {
               if (await askConfirm("¿Generar una contraseña nueva? La anterior dejará de valer y se cerrarán sus sesiones.")) save.mutate({ resetPassword: true });
