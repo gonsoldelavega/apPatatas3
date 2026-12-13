@@ -24,6 +24,7 @@ export function StockQuick() {
   const [mode, setMode] = useState<"add" | "set">("add");
   const [location, setLocation] = useState<FridgeLocation>("local");
   const [saved, setSaved] = useState<string | null>(null);
+  const [stockOpen, setStockOpen] = useState(false);
   const [detail, setDetail] = useState<"local" | "garage" | "total" | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const levelFormRef = useRef<HTMLFormElement>(null);
@@ -50,7 +51,7 @@ export function StockQuick() {
   const saveLevel = useMutation({
     mutationFn: () => potatoApi.setLevel(String(toNumber(levelKg))),
     onSuccess: async () => {
-      setLevelKg("");
+      setLevelKg(""); setStockOpen(false);
       setSaved("Stock guardado");
       await refresh();
     },
@@ -62,7 +63,7 @@ export function StockQuick() {
       return potatoApi.setLevel(String(next));
     },
     onSuccess: async () => {
-      setPurchaseKg("");
+      setPurchaseKg(""); setStockOpen(false);
       setSaved("Compra sumada al stock");
       await refresh();
     },
@@ -258,15 +259,20 @@ export function StockQuick() {
               <button
                 type="button"
                 className="stock-quick__figure"
+                aria-expanded={stockOpen}
                 onClick={() => {
+                  if (stockOpen) { setStockOpen(false); return; }
+                  setStockOpen(true);
                   setLevelKg(String(Number(overview.data!.potatoKg)).replace(".", ","));
-                  levelFormRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-                  window.setTimeout(() => levelInputRef.current?.select(), 250);
+                  window.setTimeout(() => {
+                    levelFormRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+                    levelInputRef.current?.select();
+                  }, 80);
                 }}
               >
                 <small>Todas las variedades juntas</small>
                 <strong className={Number(overview.data!.potatoKg) < 0 ? "stock-quick__negative" : undefined}>{formatQuantity(overview.data!.potatoKg)} kg</strong>
-                <span className="stock-quick__more">Tocar para corregir ✎</span>
+                <span className="stock-quick__more">{stockOpen ? "Tocar para cerrar ▲" : "Tocar para corregir o sumar compra ✎"}</span>
               </button>
             </div>
             {Number(overview.data!.potatoKg) < 0 && (
@@ -274,6 +280,7 @@ export function StockQuick() {
                 Sale en negativo: has vendido más de lo que tienes anotado. Falta apuntar compras o recontar: toca la cifra y pon los kilos reales.
               </p>
             )}
+            {stockOpen && (<>
             <form ref={levelFormRef} className="stock-quick__form" onSubmit={submit(() => saveLevel.mutate(), levelValid)}>
               <label>
                 <span>Stock real hoy (kg) · al recontar</span>
@@ -292,6 +299,7 @@ export function StockQuick() {
                 Sumar compra
               </Button>
             </form>
+            </>)}
             {feedback}
           </>
         )}
