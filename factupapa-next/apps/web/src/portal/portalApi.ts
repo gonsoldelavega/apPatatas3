@@ -129,6 +129,8 @@ export interface PortalDocuments {
   invoices: Array<{ id: string; label: string; date: string; dueDate: string | null; total: string; pending: string; paid: boolean; overdue: boolean }>;
 }
 
+export interface PortalPaymentInfo { holder: string; iban: string; ibanFormatted: string; bank: string | null; bizumPhone: string | null; instructions: string | null }
+
 export type IncidentKind = "missing" | "quality" | "other";
 export const INCIDENT_KIND_TEXT: Record<IncidentKind, string> = { missing: "Falta mercancía", quality: "Problema de calidad", other: "Otro problema" };
 export interface PortalIncident {
@@ -157,6 +159,7 @@ export const portalApi = {
   setStandingActive: (id: string, isActive: boolean) => request<{ items: PortalStanding[] }>("PATCH", `/portal/standing/${id}`, { isActive }),
   removeStanding: (id: string) => request<{ items: PortalStanding[] }>("DELETE", `/portal/standing/${id}`),
   documents: () => request<PortalDocuments>("GET", "/portal/documents"),
+  paymentInfo: () => request<{ info: PortalPaymentInfo | null }>("GET", "/portal/payment-info"),
   incidents: () => request<{ items: PortalIncident[] }>("GET", "/portal/incidents"),
   createIncident: (input: { deliveryNoteId: string; kind: IncidentKind; note: string; photo?: { contentType: string; data: string } }) =>
     request<PortalIncident>("POST", "/portal/incidents", input),

@@ -41,6 +41,9 @@ export interface PortalAdminIncident {
   resolvedByName: string | null;
 }
 
+export interface PaymentInfoInput { holder: string; iban: string; bank?: string; bizumPhone?: string; instructions?: string }
+export interface PaymentInfoView { holder: string; iban: string; ibanFormatted: string; bank: string | null; bizumPhone: string | null; instructions: string | null }
+
 const json = (value: unknown) => JSON.stringify(value);
 
 export const portalAdminApi = {
@@ -52,6 +55,8 @@ export const portalAdminApi = {
   reject: (id: string, reason: string) =>
     apiClient.request<PortalAdminOrder>(`/portal-admin/orders/${id}/reject`, { method: "POST", body: json({ reason }) }),
   incidents: (status: "open" | "resolved" | "all" = "open") => apiClient.request<{ items: PortalAdminIncident[] }>(`/portal-admin/incidents?status=${status}`),
+  paymentInfo: () => apiClient.request<{ info: PaymentInfoView | null }>("/portal-admin/payment-info"),
+  savePaymentInfo: (input: PaymentInfoInput) => apiClient.request<{ info: PaymentInfoView }>("/portal-admin/payment-info", { method: "PUT", body: json(input) }),
   incidentCount: () => apiClient.request<{ open: number }>("/portal-admin/incidents/count"),
   resolveIncident: (id: string, response: string) =>
     apiClient.request<PortalAdminIncident>(`/portal-admin/incidents/${id}/resolve`, { method: "POST", body: json({ response }) }),

@@ -14,6 +14,7 @@ import { PortalService } from "./portal/service.js";
 import { PortalDocumentsService } from "./portal/documents.js";
 import { PortalStandingService } from "./portal/standing.js";
 import { PortalIncidentsService } from "./portal/incidents.js";
+import { PortalPaymentInfoService } from "./portal/payment-info.js";
 import { ProductImagesService } from "./portal/images.js";
 import { CompositeNotifier, TelegramNotifier } from "./portal/notify.js";
 import { NotesService } from "./workspace/notes.js";
@@ -141,6 +142,7 @@ const portalNotifier = telegramToken && telegramChats.length
   : undefined;
 const portal = new PortalService(database.pool, portalNotifier);
 const portalIncidents = new PortalIncidentsService(database.pool, portalNotifier);
+const portalPayment = new PortalPaymentInfoService(database.pool);
 // Pedidos fijos semanales: cada 15 minutos se crean los que toquen (quedan «por confirmar»).
 const portalStanding = new PortalStandingService(database.pool, portal);
 const standingTimer = setInterval(() => void portalStanding.generateDue().catch((error: unknown) => log("warn", { event: "portal.standing.run_failed", error: error instanceof Error ? error.message : "unknown" })), 15 * 60_000);
@@ -204,8 +206,8 @@ const server = createApp({
   },
   routes: [
     // Portal de pedidos (va primero: su sesión es propia): rutas del cliente (/portal/*, sesión propia) y del equipo (/portal-admin/*).
-    createPortalRoutes(portal, new PortalDocumentsService(database.pool, deliveryNotes, invoices), productImages, portalStanding, portalIncidents),
-    createPortalAdminRoutes(auth, portal, ordersService, productImages, portalIncidents),
+    createPortalRoutes(portal, new PortalDocumentsService(database.pool, deliveryNotes, invoices), productImages, portalStanding, portalIncidents, portalPayment),
+    createPortalAdminRoutes(auth, portal, ordersService, productImages, portalIncidents, portalPayment),
     createTeamRoutes(auth, new TeamService(database.pool)),
     createGmailRoutes(auth, gmail, finance, config.authCookieSecure),
     ...(googleExporter ? [createGoogleExportRoutes(auth, googleExporter)] : []),

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   INCIDENT_KIND_TEXT, PortalApiError, STATE_LABEL, estimate, everyWeekday, euro, formatDate, isoWeekday, portalApi, portalSession, quantityText,
-  type IncidentKind, type PortalMe, type PortalOrder, type PortalProduct,
+  type IncidentKind, type PortalDocuments, type PortalMe, type PortalOrder, type PortalProduct,
 } from "../portal/portalApi";
 import { resizeToJpegBase64 } from "../utils/imageResize";
 
@@ -366,6 +366,41 @@ function Incidents() {
   );
 }
 
+/** Copia al portapapeles y avisa un momento con «¡Copiado!». */
+function CopyButton({ text, label }: { text: string; label: string }) {
+  const [done, setDone] = useState(false);
+  return (
+    <button type="button" className="portal-link" onClick={async () => {
+      try { await navigator.clipboard.writeText(text); setDone(true); setTimeout(() => setDone(false), 1800); } catch { window.prompt("Copia este texto:", text); }
+    }}>{done ? "¡Copiado!" : label}</button>
+  );
+}
+
+function PayCard({ invoices, pending }: { invoices: PortalDocuments["invoices"]; pending: string }) {
+  const info = useQuery({ queryKey: ["portal", "paymentInfo"], queryFn: () => portalApi.paymentInfo(), retry: false });
+  const data = info.data?.info;
+  const open = invoices.filter((inv) => !inv.paid);
+  if (!data || open.length === 0) return null;
+  const numbers = open.map((inv) => inv.label);
+  const concept = numbers.length === 1 ? `Factura ${numbers[0]}` : `Facturas ${numbers.join(", ")}`;
+  const amount = Number(pending).toFixed(2).replace(".", ",");
+  return (
+    <section className="portal-card portal-pay" aria-label="Cómo pagar">
+      <h2>Cómo pagar</h2>
+      <dl>
+        <dt>Titular</dt><dd>{data.holder}</dd>
+        <dt>IBAN</dt><dd><strong>{data.ibanFormatted}</strong> <CopyButton text={data.iban} label="Copiar" /></dd>
+        {data.bank && <><dt>Banco</dt><dd>{data.bank}</dd></>}
+        <dt>Importe</dt><dd><strong>{euro(pending)}</strong> <CopyButton text={amount} label="Copiar" /></dd>
+        <dt>Concepto</dt><dd><strong>{concept}</strong> <CopyButton text={concept} label="Copiar" /></dd>
+        {data.bizumPhone && <><dt>Bizum</dt><dd>{data.bizumPhone} <CopyButton text={data.bizumPhone.replace(/\s/g, "")} label="Copiar" /></dd></>}
+      </dl>
+      {data.instructions && <p className="portal-muted">{data.instructions}</p>}
+      <small className="portal-muted">Pon el concepto tal cual para que podamos marcar tu pago enseguida.</small>
+    </section>
+  );
+}
+
 function Documents() {
   const docs = useQuery({ queryKey: ["portal", "documents"], queryFn: () => portalApi.documents() });
   const [error, setError] = useState(false);
@@ -390,6 +425,7 @@ function Documents() {
           {Number(balance.uninvoicedNotes) > 0 && <small>Albaranes todavía sin facturar: {euro(balance.uninvoicedNotes)}</small>}
         </section>
       )}
+      <PayCard invoices={invoices} pending={balance.pending} />
       {months.length > 0 && (
         <section className="portal-card" aria-label="Extracto mensual">
           <h2>Extracto mensual</h2>

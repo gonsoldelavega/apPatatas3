@@ -11,6 +11,7 @@ import { validateCredentials, validatePortalOrder, type PortalService } from "./
 import type { PortalDocumentsService } from "./documents.js";
 import { validateStanding, type PortalStandingService } from "./standing.js";
 import { validateIncident, type PortalIncidentsService } from "./incidents.js";
+import { validatePaymentInfo, type PortalPaymentInfoService } from "./payment-info.js";
 import { validateImageBody, type ProductImagesService } from "./images.js";
 
 function portalToken(request: IncomingMessage): string {
@@ -22,7 +23,7 @@ function portalToken(request: IncomingMessage): string {
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 /** Rutas del cliente (portal de pedidos). Su sesión es propia: no sirve para la app del equipo. */
-export function createPortalRoutes(service: PortalService, documents?: PortalDocumentsService, images?: ProductImagesService, standing?: PortalStandingService, incidents?: PortalIncidentsService): RouteHandler {
+export function createPortalRoutes(service: PortalService, documents?: PortalDocumentsService, images?: ProductImagesService, standing?: PortalStandingService, incidents?: PortalIncidentsService, payment?: PortalPaymentInfoService): RouteHandler {
   return async ({ request, response, url }) => {
     const path = url.pathname;
     if (!path.startsWith("/portal/")) return false;
@@ -63,6 +64,7 @@ export function createPortalRoutes(service: PortalService, documents?: PortalDoc
         return json(response, 200, { items: await standing.setActive(identity, id, body.isActive) }), true;
       }
     }
+    if (payment && path === "/portal/payment-info" && method === "GET") return json(response, 200, { info: await payment.forClient(identity) }), true;
     if (documents && path === "/portal/documents" && method === "GET") return json(response, 200, await documents.list(identity)), true;
     if (documents && (match = path.match(/^\/portal\/documents\/statement\/(\d{4}-\d{2})\/pdf$/)) && method === "GET") {
       const file = await documents.statementPdf(identity, match[1]!);
@@ -116,7 +118,7 @@ export function createPortalRoutes(service: PortalService, documents?: PortalDoc
 }
 
 /** Rutas del equipo: pedidos por confirmar y accesos de los clientes. */
-export function createPortalAdminRoutes(auth: AuthApplication, service: PortalService, orders: OrdersService, images?: ProductImagesService, incidents?: PortalIncidentsService): RouteHandler {
+export function createPortalAdminRoutes(auth: AuthApplication, service: PortalService, orders: OrdersService, images?: ProductImagesService, incidents?: PortalIncidentsService, payment?: PortalPaymentInfoService): RouteHandler {
   return async ({ request, response, url }) => {
     const path = url.pathname;
     if (!path.startsWith("/portal-admin/")) return false;
@@ -128,6 +130,10 @@ export function createPortalAdminRoutes(auth: AuthApplication, service: PortalSe
       return json(response, 200, { items: await service.adminOrders(identity, url.searchParams.get("status") ?? "pending") }), true;
     }
     if (path === "/portal-admin/orders/count" && method === "GET") return json(response, 200, await service.pendingCount(identity)), true;
+    if (payment && path === "/portal-admin/payment-info" && method === "GET") return json(response, 200, { info: await payment.get(identity) }), true;
+    if (payment && path === "/portal-admin/payment-info" && method === "PUT") {
+      return json(response, 200, { info: await payment.save(identity, validatePaymentInfo(await readJson(request, 2_000))) }), true;
+    }
     if (incidents && path === "/portal-admin/incidents" && method === "GET") {
       return json(response, 200, { items: await incidents.adminList(identity, url.searchParams.get("status") ?? "open") }), true;
     }

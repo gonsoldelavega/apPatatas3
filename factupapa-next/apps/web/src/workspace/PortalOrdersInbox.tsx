@@ -61,6 +61,50 @@ export function PortalIncidentsInbox() {
   );
 }
 
+/** Datos bancarios que ven los clientes en Documentos → «Cómo pagar». Solo el maestro (a un socio la consulta le da 403 y no se muestra). */
+export function PortalPaymentForm() {
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const info = useQuery({ queryKey: ["portalAdmin", "paymentInfo"], queryFn: () => portalAdminApi.paymentInfo(), retry: false });
+  const [form, setForm] = useState({ holder: "", iban: "", bank: "", bizumPhone: "", instructions: "" });
+  const [loaded, setLoaded] = useState(false);
+  const [open, setOpen] = useState(false);
+  if (info.data && !loaded) {
+    const v = info.data.info;
+    setForm({ holder: v?.holder ?? "", iban: v?.ibanFormatted ?? "", bank: v?.bank ?? "", bizumPhone: v?.bizumPhone ?? "", instructions: v?.instructions ?? "" });
+    setLoaded(true);
+  }
+  const save = useMutation({
+    mutationFn: () => portalAdminApi.savePaymentInfo({
+      holder: form.holder.trim(), iban: form.iban,
+      ...(form.bank.trim() ? { bank: form.bank.trim() } : {}),
+      ...(form.bizumPhone.trim() ? { bizumPhone: form.bizumPhone.trim() } : {}),
+      ...(form.instructions.trim() ? { instructions: form.instructions.trim() } : {}),
+    }),
+    onSuccess: async () => { toast.show("Datos de pago guardados"); await queryClient.invalidateQueries({ queryKey: ["portalAdmin", "paymentInfo"] }); },
+  });
+  if (info.isError || !info.data) return null;
+  const set = (key: keyof typeof form) => (event: { target: { value: string } }) => setForm({ ...form, [key]: event.target.value });
+  return (
+    <section className="portal-inbox" aria-label="Datos de pago para clientes">
+      <h2>💶 Cómo te pagan los clientes {info.data.info ? "✓" : "(sin configurar)"}</h2>
+      {!open ? (
+        <button type="button" className="compact-action" onClick={() => setOpen(true)}>{info.data.info ? "Editar datos de pago" : "Configurar datos de pago"}</button>
+      ) : (
+        <form className="stack" onSubmit={(event) => { event.preventDefault(); save.mutate(); }}>
+          <label>Titular de la cuenta<input value={form.holder} onChange={set("holder")} required maxLength={120} /></label>
+          <label>IBAN<input value={form.iban} onChange={set("iban")} required placeholder="ES00 0000 0000 0000 0000 0000" autoCapitalize="characters" /></label>
+          <label>Banco (opcional)<input value={form.bank} onChange={set("bank")} maxLength={80} /></label>
+          <label>Bizum (opcional)<input value={form.bizumPhone} onChange={set("bizumPhone")} inputMode="tel" /></label>
+          <label>Indicaciones (opcional)<textarea rows={2} value={form.instructions} onChange={set("instructions")} maxLength={500} placeholder="Ej.: pago a 7 días, o transferencia el día de la entrega" /></label>
+          {save.isError && <p role="alert" className="form-hint">No se pudo guardar. Revisa el IBAN (se comprueban sus dígitos de control).</p>}
+          <button type="submit" className="compact-action" disabled={save.isPending}>{save.isPending ? "Guardando…" : "Guardar"}</button>
+        </form>
+      )}
+    </section>
+  );
+}
+
 export function usePortalPending() {
   return useQuery({ queryKey: ["portalAdmin", "count"], queryFn: () => portalAdminApi.count(), refetchInterval: 30_000, retry: false });
 }

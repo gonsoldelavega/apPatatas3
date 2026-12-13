@@ -19,6 +19,7 @@ import { PortalDocumentsService } from "../../src/portal/documents.js";
 import { ProductImagesService } from "../../src/portal/images.js";
 import { isoWeekday, PortalStandingService } from "../../src/portal/standing.js";
 import { PortalIncidentsService } from "../../src/portal/incidents.js";
+import { PortalPaymentInfoService } from "../../src/portal/payment-info.js";
 import { DeliveryNoteService } from "../../src/delivery-notes/service.js";
 import { InvoiceService } from "../../src/invoices/service.js";
 import { PortalService } from "../../src/portal/service.js";
@@ -152,8 +153,8 @@ before(async () => {
         orders,
         ledger: new LedgerService(api.pool),
       }),
-      createPortalRoutes(portal, new PortalDocumentsService(api.pool, new DeliveryNoteService(api.pool), new InvoiceService(api.pool)), new ProductImagesService(api.pool), standingService, incidents),
-      createPortalAdminRoutes(auth, portal, orders, new ProductImagesService(api.pool), incidents),
+      createPortalRoutes(portal, new PortalDocumentsService(api.pool, new DeliveryNoteService(api.pool), new InvoiceService(api.pool)), new ProductImagesService(api.pool), standingService, incidents, new PortalPaymentInfoService(api.pool)),
+      createPortalAdminRoutes(auth, portal, orders, new ProductImagesService(api.pool), incidents, new PortalPaymentInfoService(api.pool)),
     ],
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -531,4 +532,19 @@ test("incidencias: el cliente avisa de un problema en SU albarán, el equipo la 
   assert.equal(mine[0].status, "resolved");
   assert.equal(mine[0].response, "Te las llevamos mañana");
   assert.equal((await read(await call("GET", "/portal-admin/incidents/count", ownerToken))).open, 0);
+});
+
+test("datos de pago: solo el maestro los guarda, el IBAN se valida y el cliente los ve", async () => {
+  assert.equal((await read(await portalCall("GET", "/portal/payment-info", portalToken))).info, null);
+  const good = { holder: "Gonsol de la Vega", iban: "ES91 2100 0418 4502 0005 1332", bizumPhone: "600 000 000", instructions: "Pon el número de factura en el concepto" };
+  assert.equal((await call("PUT", "/portal-admin/payment-info", ownerToken, { ...good, iban: "ES91 2100 0418 4502 0005 1333" })).status, 400, "dígitos de control mal");
+  assert.equal((await call("PUT", "/portal-admin/payment-info", ownerToken, { ...good, holder: "" })).status, 400);
+  assert.equal((await call("PUT", "/portal-admin/payment-info", partnerToken, good)).status, 403, "un socio no cambia el IBAN");
+  assert.equal((await call("PUT", "/portal-admin/payment-info", ownerToken, good)).status, 200);
+  const info = (await read(await portalCall("GET", "/portal/payment-info", portalToken))).info;
+  assert.equal(info.iban, "ES9121000418450200051332");
+  assert.equal(info.ibanFormatted, "ES91 2100 0418 4502 0005 1332");
+  assert.equal(info.bizumPhone, "600 000 000");
+  assert.equal((await portalCall("GET", "/portal/payment-info")).status, 401);
+  assert.equal((await read(await call("GET", "/portal-admin/payment-info", otherToken))).info, null, "otra empresa no ve nada");
 });

@@ -72,3 +72,7 @@
 .portal-incident-form { flex-basis: 100%; display: grid; gap: 8px; padding: 10px; border: 1px solid var(--pt-border, #ddd); border-radius: 10px; }
 .portal-incident-form label { display: grid; gap: 4px; }
 .portal-incident-actions { display: flex; gap: 8px; align-items: center; }
+
+.portal-pay dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 8px 0; }
+.portal-pay dt { color: var(--pt-muted); }
+.portal-pay dd { margin: 0; word-break: break-all; }
