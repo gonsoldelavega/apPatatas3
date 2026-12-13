@@ -158,6 +158,7 @@ const rules: Rule[] = [
   // Marcar un producto como agotado en el portal es operativo: lo pueden hacer los socios.
   { methods: GET, pattern: /^\/portal-admin\/availability$/, decide: () => plain },
   { methods: ["PUT"], pattern: new RegExp(`^/portal-admin/products/${UUID}/availability$`), decide: () => plain },
+  { methods: ["PUT", "DELETE"], pattern: new RegExp(`^/portal-admin/products/${UUID}/image$`), decide: () => plain },
   // ── Catálogo en SOLO LECTURA (para poder elegir cliente y producto) ─────────
   { methods: GET, pattern: /^\/contacts$/, decide: () => plain },
   // Los socios pueden DAR DE ALTA clientes, proveedores y productos; no editarlos ni darlos de baja.

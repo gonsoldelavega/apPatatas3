@@ -63,6 +63,8 @@ export interface PortalProduct {
   priceOnRequest: boolean;
   /** Agotado: se ve pero no se puede pedir. */
   unavailable: boolean;
+  /** Marca de versión de la foto; null = sin foto. */
+  imageVersion: number | null;
   leadDays: number;
   taxRate: string;
 }
@@ -103,7 +105,33 @@ export interface PortalOrderInput {
   lines: Array<{ productId: string; quantity: string }>;
 }
 
+export interface PortalDocuments {
+  deliveryNotes: Array<{ id: string; label: string; date: string; total: string }>;
+  invoices: Array<{ id: string; label: string; date: string; total: string; paid: boolean }>;
+}
+
+async function fetchBlob(path: string): Promise<Blob> {
+  const token = portalSession.get();
+  const response = await fetch(`${apiClient.baseUrl}${path}`, { headers: token ? { authorization: `Bearer ${token}` } : {} });
+  if (!response.ok) throw new PortalApiError(response.status, "request_failed");
+  return response.blob();
+}
+
 export const portalApi = {
+  documents: () => request<PortalDocuments>("GET", "/portal/documents"),
+  productImage: (productId: string) => fetchBlob(`/portal/products/${productId}/image`),
+  /** Abre un PDF propio en otra pestaña (la ventana se abre antes para que el móvil no la bloquee). */
+  async openPdf(kind: "delivery-notes" | "invoices", id: string): Promise<void> {
+    const win = window.open("", "_blank");
+    try {
+      const blob = await fetchBlob(`/portal/documents/${kind}/${id}/pdf`);
+      const url = URL.createObjectURL(blob);
+      if (win) win.location.href = url; else window.location.href = url;
+    } catch (error) {
+      win?.close();
+      throw error;
+    }
+  },
   login: (username: string, password: string) => request<{ token: string; expiresAt: string; name: string }>("POST", "/portal/login", { username, password }),
   logout: () => request<{ ok: boolean }>("POST", "/portal/logout"),
   me: () => request<PortalMe>("GET", "/portal/me"),

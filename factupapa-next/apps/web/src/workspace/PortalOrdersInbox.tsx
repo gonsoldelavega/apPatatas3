@@ -6,6 +6,7 @@ import { DELIVERERS, type Deliverer } from "../api/workspace";
 import { askText } from "../ui/dialogs";
 import { useToast } from "../ui/ToastProvider";
 import { formatMoney } from "../utils/format";
+import { resizeToJpegBase64 } from "../utils/imageResize";
 
 const dayText = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" });
 
@@ -76,6 +77,15 @@ export function PortalAvailability() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["portalAdmin", "availability"] }),
     onError: () => toast.show("No se pudo cambiar."),
   });
+  const photo = useMutation({
+    mutationFn: async ({ productId, file }: { productId: string; file: File }) => portalAdminApi.setImage(productId, await resizeToJpegBase64(file)),
+    onSuccess: () => { toast.show("Foto guardada."); return queryClient.invalidateQueries({ queryKey: ["portalAdmin", "availability"] }); },
+    onError: () => toast.show("No se pudo subir la foto. Prueba con otra."),
+  });
+  const dropPhoto = useMutation({
+    mutationFn: (productId: string) => portalAdminApi.removeImage(productId),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["portalAdmin", "availability"] }),
+  });
   const items = list.data?.items ?? [];
   if (items.length === 0) return null;
   return (
@@ -84,16 +94,26 @@ export function PortalAvailability() {
       <p className="form-hint">Toca un producto para marcarlo como agotado: los clientes lo verán «Agotado hoy» y no podrán pedirlo.</p>
       <div className="portal-avail">
         {items.map((item) => (
-          <button
-            key={item.productId}
-            type="button"
-            aria-pressed={item.unavailable}
-            className={`compact-action${item.unavailable ? " compact-action--danger" : ""}`}
-            disabled={toggle.isPending}
-            onClick={() => toggle.mutate({ productId: item.productId, unavailable: item.unavailable })}
-          >
-            {item.unavailable ? "✕ " : "✓ "}{item.name}
-          </button>
+          <div key={item.productId} className="portal-avail__row">
+            <button
+              type="button"
+              aria-pressed={item.unavailable}
+              className={`compact-action${item.unavailable ? " compact-action--danger" : ""}`}
+              disabled={toggle.isPending}
+              onClick={() => toggle.mutate({ productId: item.productId, unavailable: item.unavailable })}
+            >
+              {item.unavailable ? "✕ " : "✓ "}{item.name}
+            </button>
+            <label className="compact-action portal-avail__photo">
+              {item.hasImage ? "📷 Cambiar foto" : "📷 Añadir foto"}
+              <input type="file" accept="image/*" hidden disabled={photo.isPending} onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = "";
+                if (file) photo.mutate({ productId: item.productId, file });
+              }} />
+            </label>
+            {item.hasImage && <button type="button" className="compact-action" aria-label={`Quitar la foto de ${item.name}`} onClick={() => dropPhoto.mutate(item.productId)}>🗑</button>}
+          </div>
         ))}
       </div>
     </section>

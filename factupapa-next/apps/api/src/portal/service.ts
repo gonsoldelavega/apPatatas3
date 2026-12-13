@@ -53,6 +53,8 @@ export interface CatalogItem {
   priceOnRequest: boolean;
   /** El equipo lo ha marcado como agotado: se ve pero no se puede pedir. */
   unavailable: boolean;
+  /** Marca de versión de la foto (cambia al subir otra); null si no tiene foto. */
+  imageVersion: number | null;
   /** Días mínimos de antelación (1 = desde mañana, 2 = 48 h). */
   leadDays: number;
   taxRate: string;
@@ -211,6 +213,7 @@ interface CatalogRow {
   price: string;
   taxRate: string;
   unavailable: boolean;
+  imageVersion: string | null;
 }
 
 export class PortalService {
@@ -329,7 +332,8 @@ export class PortalService {
     const result = await client.query<CatalogRow>(
       `select p.id, p.name, p.unit, p.package_kind "packageKind", p.units_per_package::text "unitsPerPackage",
               cpp.price::text price, p.tax_rate::text "taxRate",
-              exists(select 1 from portal_unavailable u where u.company_id = p.company_id and u.product_id = p.id) unavailable
+              exists(select 1 from portal_unavailable u where u.company_id = p.company_id and u.product_id = p.id) unavailable,
+              (select extract(epoch from i.updated_at)::bigint::text from product_images i where i.company_id = p.company_id and i.product_id = p.id) "imageVersion"
          from products p
          join contact_product_prices cpp
            on cpp.company_id = p.company_id and cpp.product_id = p.id and cpp.contact_id = $1
@@ -354,6 +358,7 @@ export class PortalService {
       price: rules.priceOnRequest ? null : trimPrice(Number(row.price) * factor),
       priceOnRequest: rules.priceOnRequest,
       unavailable: row.unavailable,
+      imageVersion: row.imageVersion ? Number(row.imageVersion) : null,
       leadDays: rules.leadDays,
       taxRate: String(Number(row.taxRate)),
     };
@@ -548,10 +553,11 @@ export class PortalService {
   }
 
   /** Productos que se ofrecen en el portal (tienen precio para algún cliente) y si están marcados como agotados. */
-  async availability(identity: SessionIdentity): Promise<Array<{ productId: string; name: string; unavailable: boolean }>> {
-    return withTenantTransaction(this.pool, identity, async (client) => (await client.query<{ productId: string; name: string; unavailable: boolean }>(
+  async availability(identity: SessionIdentity): Promise<Array<{ productId: string; name: string; unavailable: boolean; hasImage: boolean }>> {
+    return withTenantTransaction(this.pool, identity, async (client) => (await client.query<{ productId: string; name: string; unavailable: boolean; hasImage: boolean }>(
       `select p.id "productId", p.name,
-              exists(select 1 from portal_unavailable u where u.company_id = p.company_id and u.product_id = p.id) unavailable
+              exists(select 1 from portal_unavailable u where u.company_id = p.company_id and u.product_id = p.id) unavailable,
+              exists(select 1 from product_images i where i.company_id = p.company_id and i.product_id = p.id) "hasImage"
          from products p
         where p.is_active = true
           and exists(select 1 from contact_product_prices cpp where cpp.company_id = p.company_id and cpp.product_id = p.id and cpp.is_active = true)

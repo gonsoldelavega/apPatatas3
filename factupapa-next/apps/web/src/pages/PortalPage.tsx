@@ -51,6 +51,19 @@ const EARLIEST = "05:00";
 const LATEST = "23:00";
 const minutesOf = (hhmm: string): number => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
 
+function ProductPhoto({ product }: { product: PortalProduct }) {
+  const image = useQuery({
+    queryKey: ["portal", "image", product.productId, product.imageVersion],
+    queryFn: async () => URL.createObjectURL(await portalApi.productImage(product.productId)),
+    enabled: product.imageVersion !== null,
+    staleTime: Infinity,
+    gcTime: Infinity,
+    retry: false,
+  });
+  if (!image.data) return null;
+  return <img className="portal-photo" src={image.data} alt={product.name} loading="lazy" width={64} height={64} />;
+}
+
 function OrderForm({ me, products, quantities, setQuantities, onSent, onRepeat }: {
   me: PortalMe;
   products: PortalProduct[];
@@ -115,6 +128,7 @@ function OrderForm({ me, products, quantities, setQuantities, onSent, onRepeat }
           const perUnit = product.orderUnit === "kg" ? 5 : 1;
           return (
             <article key={product.productId} className={`portal-product${quantity > 0 && !product.unavailable ? " portal-product--on" : ""}${product.unavailable ? " portal-product--off" : ""}`}>
+              <ProductPhoto product={product} />
               <div className="portal-product__info">
                 <strong>{product.name}</strong>
                 {product.priceOnRequest ? (
@@ -253,6 +267,47 @@ function History({ products, onRepeat }: { products: PortalProduct[]; onRepeat: 
   );
 }
 
+function Documents() {
+  const docs = useQuery({ queryKey: ["portal", "documents"], queryFn: () => portalApi.documents() });
+  const [error, setError] = useState(false);
+  const open = (kind: "delivery-notes" | "invoices", id: string) => { setError(false); portalApi.openPdf(kind, id).catch(() => setError(true)); };
+  if (docs.isLoading) return <p className="portal-muted">Cargando…</p>;
+  if (docs.isError) return <p role="alert" className="portal-error">No se pudieron cargar tus documentos.</p>;
+  const { deliveryNotes, invoices } = docs.data!;
+  if (!deliveryNotes.length && !invoices.length) return <p className="portal-muted">Todavía no tienes albaranes ni facturas emitidos.</p>;
+  return (
+    <>
+      {error && <p role="alert" className="portal-error">No se pudo abrir el documento. Inténtalo de nuevo.</p>}
+      {invoices.length > 0 && (
+        <section className="portal-card" aria-label="Facturas">
+          <h2>Facturas</h2>
+          <ul className="portal-docs">
+            {invoices.map((doc) => (
+              <li key={doc.id}>
+                <span><strong>{doc.label}</strong> · {formatDate(doc.date)}<small>{euro(doc.total)} · {doc.paid ? "pagada" : "pendiente de pago"}</small></span>
+                <button type="button" onClick={() => open("invoices", doc.id)}>Ver PDF</button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {deliveryNotes.length > 0 && (
+        <section className="portal-card" aria-label="Albaranes">
+          <h2>Albaranes</h2>
+          <ul className="portal-docs">
+            {deliveryNotes.map((doc) => (
+              <li key={doc.id}>
+                <span><strong>{doc.label}</strong> · {formatDate(doc.date)}<small>{euro(doc.total)}</small></span>
+                <button type="button" onClick={() => open("delivery-notes", doc.id)}>Ver PDF</button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </>
+  );
+}
+
 function AccountForm({ me, onDone }: { me: PortalMe; onDone: () => void }) {
   const queryClient = useQueryClient();
   const [current, setCurrent] = useState("");
@@ -312,7 +367,7 @@ const markPromptSeen = (username: string): void => { try { localStorage.setItem(
 export function PortalPage() {
   const queryClient = useQueryClient();
   const [loggedIn, setLoggedIn] = useState(() => Boolean(portalSession.get()));
-  const [tab, setTab] = useState<"order" | "history" | "account">("order");
+  const [tab, setTab] = useState<"order" | "history" | "documents" | "account">("order");
   const [promptDismissed, setPromptDismissed] = useState(false);
   const [quantities, setQuantities] = useState<Record<string, number>>({});
   const [sent, setSent] = useState(false);
@@ -342,8 +397,9 @@ export function PortalPage() {
         <button type="button" onClick={logout}>Salir</button>
       </header>
       <nav className="portal-tabs" aria-label="Secciones">
-        <button type="button" className={tab === "order" ? "is-on" : ""} onClick={() => { setTab("order"); setSent(false); }}>Hacer pedido</button>
-        <button type="button" className={tab === "history" ? "is-on" : ""} onClick={() => setTab("history")}>Mis pedidos</button>
+        <button type="button" className={tab === "order" ? "is-on" : ""} onClick={() => { setTab("order"); setSent(false); }}>Pedir</button>
+        <button type="button" className={tab === "history" ? "is-on" : ""} onClick={() => setTab("history")}>Pedidos</button>
+        <button type="button" className={tab === "documents" ? "is-on" : ""} onClick={() => setTab("documents")}>Documentos</button>
         <button type="button" className={tab === "account" ? "is-on" : ""} onClick={() => setTab("account")}>Mi cuenta</button>
       </nav>
       {me.data && !me.data.credentialsChanged && !promptDismissed && !promptSeen(me.data.username) && tab !== "account" && (
@@ -368,6 +424,7 @@ export function PortalPage() {
         <OrderForm me={me.data} products={products} quantities={quantities} setQuantities={setQuantities} onRepeat={repeat} onSent={() => { setSent(true); window.scrollTo({ top: 0 }); }} />
       )}
       {me.data && tab === "history" && <History products={products} onRepeat={repeat} />}
+      {me.data && tab === "documents" && <Documents />}
       {me.data && tab === "account" && <AccountForm me={me.data} onDone={() => markPromptSeen(me.data!.username)} />}
     </main>
   );

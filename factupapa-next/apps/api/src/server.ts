@@ -11,6 +11,8 @@ import { ContactPeopleService } from "./contact-people/service.js";
 import { createWorkspaceRoutes } from "./workspace/routes.js";
 import { createPortalAdminRoutes, createPortalRoutes } from "./portal/routes.js";
 import { PortalService } from "./portal/service.js";
+import { PortalDocumentsService } from "./portal/documents.js";
+import { ProductImagesService } from "./portal/images.js";
 import { CompositeNotifier, TelegramNotifier } from "./portal/notify.js";
 import { NotesService } from "./workspace/notes.js";
 import { NoteAttachmentsService, S3AttachmentStore } from "./workspace/attachments.js";
@@ -125,6 +127,7 @@ const ordersService = new OrdersService(database.pool);
 // Avisos de pedidos nuevos del portal: Telegram si hay bot configurado (sin él, solo el aviso dentro de la app).
 const telegramToken = process.env.TELEGRAM_BOT_TOKEN?.trim();
 const telegramChats = (process.env.TELEGRAM_CHAT_ID ?? "").split(",").map((value) => value.trim()).filter(Boolean);
+const productImages = new ProductImagesService(database.pool);
 const portal = new PortalService(
   database.pool,
   telegramToken && telegramChats.length
@@ -195,8 +198,8 @@ const server = createApp({
   },
   routes: [
     // Portal de pedidos (va primero: su sesión es propia): rutas del cliente (/portal/*, sesión propia) y del equipo (/portal-admin/*).
-    createPortalRoutes(portal),
-    createPortalAdminRoutes(auth, portal, ordersService),
+    createPortalRoutes(portal, new PortalDocumentsService(database.pool, deliveryNotes, invoices), productImages),
+    createPortalAdminRoutes(auth, portal, ordersService, productImages),
     createTeamRoutes(auth, new TeamService(database.pool)),
     createGmailRoutes(auth, gmail, finance, config.authCookieSecure),
     ...(googleExporter ? [createGoogleExportRoutes(auth, googleExporter)] : []),

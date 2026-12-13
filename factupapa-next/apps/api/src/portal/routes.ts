@@ -8,6 +8,8 @@ import { json } from "../http/response.js";
 import { bearerToken } from "../http/request.js";
 import type { OrdersService } from "../workspace/orders.js";
 import { validateCredentials, validatePortalOrder, type PortalService } from "./service.js";
+import type { PortalDocumentsService } from "./documents.js";
+import { validateImageBody, type ProductImagesService } from "./images.js";
 
 function portalToken(request: IncomingMessage): string {
   const header = request.headers.authorization;
@@ -18,7 +20,7 @@ function portalToken(request: IncomingMessage): string {
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 /** Rutas del cliente (portal de pedidos). Su sesión es propia: no sirve para la app del equipo. */
-export function createPortalRoutes(service: PortalService): RouteHandler {
+export function createPortalRoutes(service: PortalService, documents?: PortalDocumentsService, images?: ProductImagesService): RouteHandler {
   return async ({ request, response, url }) => {
     const path = url.pathname;
     if (!path.startsWith("/portal/")) return false;
@@ -45,6 +47,30 @@ export function createPortalRoutes(service: PortalService): RouteHandler {
     if (path === "/portal/account/credentials" && method === "POST") {
       return json(response, 200, await service.changeCredentials(identity, token, validateCredentials(await readJson(request, 2_000)))), true;
     }
+    if (documents && path === "/portal/documents" && method === "GET") return json(response, 200, await documents.list(identity)), true;
+    if (documents && (match = path.match(/^\/portal\/documents\/(delivery-notes|invoices)\/([^/]+)\/pdf$/)) && method === "GET") {
+      const id = requireUuid(match[2]);
+      const file = match[1] === "invoices" ? await documents.invoicePdf(identity, id) : await documents.deliveryNotePdf(identity, id);
+      response.writeHead(200, {
+        "content-type": "application/pdf",
+        "content-disposition": `inline; filename="${file.filename}"`,
+        "content-length": String(file.buffer.length),
+        "cache-control": "private, no-store",
+      });
+      response.end(file.buffer);
+      return true;
+    }
+    if (images && (match = path.match(/^\/portal\/products\/([^/]+)\/image$/)) && method === "GET") {
+      const image = await images.forClient(identity, requireUuid(match[1]));
+      response.writeHead(200, {
+        "content-type": image.contentType,
+        "content-length": String(image.data.length),
+        "cache-control": "private, max-age=86400",
+        "x-content-type-options": "nosniff",
+      });
+      response.end(image.data);
+      return true;
+    }
     if (path === "/portal/catalog" && method === "GET") return json(response, 200, { items: await service.catalog(identity) }), true;
     if (path === "/portal/orders" && method === "GET") return json(response, 200, { items: await service.listOrders(identity) }), true;
     if (path === "/portal/orders" && method === "POST") {
@@ -58,7 +84,7 @@ export function createPortalRoutes(service: PortalService): RouteHandler {
 }
 
 /** Rutas del equipo: pedidos por confirmar y accesos de los clientes. */
-export function createPortalAdminRoutes(auth: AuthApplication, service: PortalService, orders: OrdersService): RouteHandler {
+export function createPortalAdminRoutes(auth: AuthApplication, service: PortalService, orders: OrdersService, images?: ProductImagesService): RouteHandler {
   return async ({ request, response, url }) => {
     const path = url.pathname;
     if (!path.startsWith("/portal-admin/")) return false;
@@ -71,6 +97,17 @@ export function createPortalAdminRoutes(auth: AuthApplication, service: PortalSe
     }
     if (path === "/portal-admin/orders/count" && method === "GET") return json(response, 200, await service.pendingCount(identity)), true;
     if (path === "/portal-admin/availability" && method === "GET") return json(response, 200, { items: await service.availability(identity) }), true;
+    if (images && (match = path.match(/^\/portal-admin\/products\/([^/]+)\/image$/))) {
+      const productId = requireUuid(match[1]);
+      if (method === "PUT") {
+        await images.set(identity, productId, validateImageBody(await readJson(request, 500_000)));
+        return json(response, 200, { ok: true }), true;
+      }
+      if (method === "DELETE") {
+        await images.remove(identity, productId);
+        return json(response, 200, { ok: true }), true;
+      }
+    }
     if ((match = path.match(/^\/portal-admin\/products\/([^/]+)\/availability$/)) && method === "PUT") {
       const body = await readJson(request, 200);
       assertAllowedKeys(body, ["available"]);

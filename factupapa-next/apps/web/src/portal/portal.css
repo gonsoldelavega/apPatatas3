@@ -19,7 +19,7 @@
 .portal-card { background: var(--pt-card); border: 1px solid var(--pt-line); border-radius: 14px; padding: 16px; margin: 12px 0; width: 100%; }
 .portal-primary { background: var(--pt-accent) !important; color: var(--pt-accent-ink) !important; border-color: var(--pt-accent) !important; font-weight: 700; width: 100%; margin-top: 8px; }
 .portal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0; }
-.portal-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 4px 0 8px; }
+.portal-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 4px 0 8px; }
 .portal-tabs button.is-on, .portal-segment button.is-on, .portal-chips button.is-on { background: var(--pt-accent); color: var(--pt-accent-ink); border-color: var(--pt-accent); font-weight: 700; }
 .portal-note { background: #e6f1ea; border-radius: 10px; padding: 10px 12px; margin: 8px 0; font-size: .95rem; }
 .portal-note--warn { background: var(--pt-warn-bg); color: var(--pt-warn); }
@@ -47,6 +47,12 @@
 .portal-welcome { display: grid; gap: 8px; } .portal-welcome p { margin: 0; }
 .portal-product--off { opacity: .6; } .portal-badge--off { background: #f6dede; color: var(--pt-err); flex: none; }
 .portal-usual { width: 100%; text-align: left; font-weight: 700; border-color: var(--pt-accent) !important; color: var(--pt-accent) !important; margin: 4px 0 8px; }
+.portal-tabs button { padding: 10px 4px; font-size: .9rem; }
+.portal-photo { width: 64px; height: 64px; object-fit: cover; border-radius: 10px; flex: none; background: var(--pt-line); }
+.portal-product { gap: 10px; }
+.portal-docs { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+.portal-docs li { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.portal-docs small { display: block; color: var(--pt-muted); }
 .portal-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 .portal-done { text-align: center; display: grid; gap: 8px; }
 @media (prefers-color-scheme: dark) {

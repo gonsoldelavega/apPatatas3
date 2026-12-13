@@ -15,6 +15,10 @@ import { NoteAttachmentsService, type AttachmentStore } from "../../src/workspac
 import { OrdersService } from "../../src/workspace/orders.js";
 import { createWorkspaceRoutes } from "../../src/workspace/routes.js";
 import { createPortalAdminRoutes, createPortalRoutes } from "../../src/portal/routes.js";
+import { PortalDocumentsService } from "../../src/portal/documents.js";
+import { ProductImagesService } from "../../src/portal/images.js";
+import { DeliveryNoteService } from "../../src/delivery-notes/service.js";
+import { InvoiceService } from "../../src/invoices/service.js";
 import { PortalService } from "../../src/portal/service.js";
 import { TasksService } from "../../src/workspace/tasks.js";
 
@@ -36,6 +40,8 @@ let otherToken = "";
 let customerId = "";
 let productId = "";
 let unpricedId = "";
+let ownerIdentity: SessionIdentity;
+const deliveryNotes = () => new DeliveryNoteService(api.pool);
 let carrotId = "";
 let garlicId = "";
 
@@ -88,6 +94,7 @@ before(async () => {
     companyName: "Espacio A",
     role: "owner",
   };
+  ownerIdentity = owner;
   ({ customerId, productId } = await withTenantTransaction(api.pool, owner, async (client) => {
     const c = await client.query<{ id: string }>(
       `insert into contacts(company_id,kind,legal_name,trade_name,tax_id,address) values($1,'customer','Bar Royal SL','Bar Royal','TEST-PT-C','{}') returning id`,
@@ -139,8 +146,8 @@ before(async () => {
         orders,
         ledger: new LedgerService(api.pool),
       }),
-      createPortalRoutes(portal),
-      createPortalAdminRoutes(auth, portal, orders),
+      createPortalRoutes(portal, new PortalDocumentsService(api.pool, new DeliveryNoteService(api.pool), new InvoiceService(api.pool)), new ProductImagesService(api.pool)),
+      createPortalAdminRoutes(auth, portal, orders, new ProductImagesService(api.pool)),
     ],
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -383,4 +390,55 @@ test("pedido mínimo por cliente: bloquea por debajo, no se exige si hay verdura
   assert.equal((await order([{ productId, quantity: "10" }])).status, 422, "14,50 € < 50 €");
   assert.equal((await order([{ productId, quantity: "40" }])).status, 201, "58 € ≥ 50 €");
   assert.equal((await order([{ productId, quantity: "10" }, { productId: carrotId, quantity: "5" }])).status, 201, "con verdura a consultar no se exige");
+});
+
+test("documentos: el cliente descarga SUS albaranes y facturas emitidos, nunca los de otro contacto ni borradores", async () => {
+  const notes = deliveryNotes();
+  const invoices = new InvoiceService(api.pool);
+  const other = await withTenantTransaction(api.pool, ownerIdentity, async (client) => (await client.query<{ id: string }>(
+    `insert into contacts(company_id,kind,legal_name,trade_name,tax_id,address) values($1,'customer','Otro Bar SL','Otro Bar','TEST-PT-O','{}') returning id`,
+    [ownerIdentity.companyId],
+  )).rows[0]!.id);
+  const issuedNote = async (contactId: string, issue: boolean) => {
+    const note = await notes.create(ownerIdentity, { contactId, series: "ALB", issueDate: "2026-07-15" });
+    await notes.addLine(ownerIdentity, note!.id, { productId, quantity: "2" });
+    return issue ? (await notes.issue(ownerIdentity, note!.id))!.id : note!.id;
+  };
+  const mine = await issuedNote(customerId, true);
+  const draft = await issuedNote(customerId, false);
+  const foreign = await issuedNote(other, true);
+  const invoice = await invoices.create(ownerIdentity, { contactId: customerId, series: "PTF", issueDate: "2026-07-15" });
+  await invoices.line(ownerIdentity, invoice.id, undefined, { productId, quantity: "3" });
+  const issuedInvoice = (await invoices.issue(ownerIdentity, invoice.id))!;
+  const list = await read(await portalCall("GET", "/portal/documents", portalToken));
+  assert.deepEqual(list.deliveryNotes.map((n: { id: string }) => n.id), [mine], "solo su albarán emitido");
+  assert.deepEqual(list.invoices.map((n: { id: string }) => n.id), [issuedInvoice.id]);
+  const pdf = await portalCall("GET", `/portal/documents/delivery-notes/${mine}/pdf`, portalToken);
+  assert.equal(pdf.status, 200);
+  assert.equal(pdf.headers.get("content-type"), "application/pdf");
+  assert.equal(Buffer.from(await pdf.arrayBuffer()).subarray(0, 4).toString(), "%PDF");
+  assert.equal((await portalCall("GET", `/portal/documents/invoices/${issuedInvoice.id}/pdf`, portalToken)).status, 200);
+  assert.equal((await portalCall("GET", `/portal/documents/delivery-notes/${foreign}/pdf`, portalToken)).status, 404, "albarán de otro cliente");
+  assert.equal((await portalCall("GET", `/portal/documents/delivery-notes/${draft}/pdf`, portalToken)).status, 404, "borrador");
+  assert.equal((await portalCall("GET", `/portal/documents/delivery-notes/${mine}/pdf`)).status, 401);
+});
+
+test("fotos de producto: se validan los bytes, las sube el equipo y solo las ve el cliente que tiene ese producto", async () => {
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(400, 7)]).toString("base64");
+  const put = (token: string, body: unknown) => call("PUT", `/portal-admin/products/${productId}/image`, token, body);
+  assert.equal((await put(partnerToken, { contentType: "image/jpeg", data: Buffer.from("no soy una imagen, soy texto largo largo largo").toString("base64") })).status, 400, "bytes no válidos");
+  assert.equal((await put(partnerToken, { contentType: "image/png", data: jpeg })).status, 400, "el tipo debe coincidir con los bytes");
+  assert.equal((await put(otherToken, { contentType: "image/jpeg", data: jpeg })).status, 404, "otra empresa");
+  assert.equal((await put(partnerToken, { contentType: "image/jpeg", data: jpeg })).status, 200);
+  const catalog = await read(await portalCall("GET", "/portal/catalog", portalToken));
+  assert.ok(catalog.items.find((item: { productId: string }) => item.productId === productId).imageVersion > 0);
+  const image = await portalCall("GET", `/portal/products/${productId}/image`, portalToken);
+  assert.equal(image.status, 200);
+  assert.equal(image.headers.get("content-type"), "image/jpeg");
+  assert.equal((await portalCall("GET", `/portal/products/${carrotId}/image`, portalToken)).status, 404, "sin foto");
+  assert.equal((await portalCall("GET", `/portal/products/${productId}/image`)).status, 401);
+  const avail = await read(await call("GET", "/portal-admin/availability", ownerToken));
+  assert.equal(avail.items.find((item: { productId: string }) => item.productId === productId).hasImage, true);
+  assert.equal((await call("DELETE", `/portal-admin/products/${productId}/image`, ownerToken)).status, 200);
+  assert.equal((await portalCall("GET", `/portal/products/${productId}/image`, portalToken)).status, 404);
 });
