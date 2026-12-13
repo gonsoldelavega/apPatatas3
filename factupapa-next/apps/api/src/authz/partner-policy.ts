@@ -157,6 +157,11 @@ const rules: Rule[] = [
   { methods: ["POST"], pattern: new RegExp(`^/portal-admin/orders/${UUID}/(?:confirm|reject)$`), decide: () => plain },
   // Marcar un producto como agotado en el portal es operativo: lo pueden hacer los socios.
   { methods: GET, pattern: /^\/portal-admin\/availability$/, decide: () => plain },
+  // Incidencias de clientes sobre albaranes: los socios las ven y las responden.
+  { methods: GET, pattern: /^\/portal-admin\/incidents$/, decide: () => plain },
+  { methods: GET, pattern: /^\/portal-admin\/incidents\/count$/, decide: () => plain },
+  { methods: GET, pattern: new RegExp(`^/portal-admin/incidents/${UUID}/photo$`), decide: () => plain },
+  { methods: ["POST"], pattern: new RegExp(`^/portal-admin/incidents/${UUID}/resolve$`), decide: () => plain },
   { methods: ["PUT"], pattern: new RegExp(`^/portal-admin/products/${UUID}/availability$`), decide: () => plain },
   { methods: ["PUT", "DELETE"], pattern: new RegExp(`^/portal-admin/products/${UUID}/image$`), decide: () => plain },
   // ── Catálogo en SOLO LECTURA (para poder elegir cliente y producto) ─────────

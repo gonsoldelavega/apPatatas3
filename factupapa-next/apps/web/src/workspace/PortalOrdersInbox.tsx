@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, X } from "lucide-react";
 import { useState } from "react";
-import { portalAdminApi, type PortalAdminOrder } from "../api/portalAdmin";
+import { apiClient } from "../api/client";
+import { portalAdminApi, type PortalAdminIncident, type PortalAdminOrder } from "../api/portalAdmin";
 import { DELIVERERS, type Deliverer } from "../api/workspace";
 import { askText } from "../ui/dialogs";
 import { useToast } from "../ui/ToastProvider";
@@ -9,6 +10,56 @@ import { formatMoney } from "../utils/format";
 import { resizeToJpegBase64 } from "../utils/imageResize";
 
 const dayText = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" });
+
+export function usePortalIncidentsOpen() {
+  return useQuery({ queryKey: ["portalAdmin", "incidentCount"], queryFn: () => portalAdminApi.incidentCount(), refetchInterval: 30_000, retry: false });
+}
+
+const KIND_TEXT = { missing: "Falta mercancía", quality: "Problema de calidad", other: "Otro problema" } as const;
+
+function IncidentCard({ item }: { item: PortalAdminIncident }) {
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+  const resolve = useMutation({
+    mutationFn: (response: string) => portalAdminApi.resolveIncident(item.id, response),
+    onSuccess: async () => {
+      toast.show("Incidencia resuelta");
+      await queryClient.invalidateQueries({ queryKey: ["portalAdmin"] });
+    },
+  });
+  return (
+    <article className="portal-inbox-card">
+      <header><strong>{item.contactName}</strong> · {item.deliveryNoteLabel}</header>
+      <p>{KIND_TEXT[item.kind]}: {item.note}</p>
+      {item.hasPhoto && !photoUrl && (
+        <button type="button" className="compact-action" onClick={async () => {
+          const blob = await apiClient.download(`/portal-admin/incidents/${item.id}/photo`);
+          setPhotoUrl(URL.createObjectURL(blob));
+        }}>Ver foto</button>
+      )}
+      {photoUrl && <img src={photoUrl} alt="Foto de la incidencia" style={{ maxWidth: "100%", borderRadius: 8 }} />}
+      {item.status === "resolved" ? <p className="form-hint">Resuelta: {item.response}</p> : (
+        <button type="button" className="compact-action" disabled={resolve.isPending} onClick={async () => {
+          const answer = await askText("Respuesta para el cliente:");
+          if (answer) resolve.mutate(answer);
+        }}><Check aria-hidden="true" /> Resolver</button>
+      )}
+    </article>
+  );
+}
+
+export function PortalIncidentsInbox() {
+  const incidents = useQuery({ queryKey: ["portalAdmin", "incidents"], queryFn: () => portalAdminApi.incidents("open"), refetchInterval: 30_000, retry: false });
+  const items = incidents.data?.items ?? [];
+  if (items.length === 0) return null;
+  return (
+    <section className="portal-inbox" aria-label="Incidencias de clientes">
+      <h2>⚠️ {items.length} {items.length === 1 ? "incidencia" : "incidencias"} de clientes</h2>
+      {items.map((item) => <IncidentCard key={item.id} item={item} />)}
+    </section>
+  );
+}
 
 export function usePortalPending() {
   return useQuery({ queryKey: ["portalAdmin", "count"], queryFn: () => portalAdminApi.count(), refetchInterval: 30_000, retry: false });

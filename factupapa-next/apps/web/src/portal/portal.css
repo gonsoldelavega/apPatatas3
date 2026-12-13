@@ -63,3 +63,12 @@
   .portal input, .portal textarea { background: #101814; }
   .portal-note { background: #1c3326; }
 }
+
+.portal-balance-total { font-size: 1.8rem; font-weight: 700; margin: 4px 0; }
+.portal-balance--overdue { border-color: #c0392b; }
+.portal-doc-row { flex-wrap: wrap; }
+.portal-doc-buttons { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.portal-link { background: none; border: 0; color: var(--pt-accent, #1f7a4d); text-decoration: underline; padding: 4px; font: inherit; cursor: pointer; }
+.portal-incident-form { flex-basis: 100%; display: grid; gap: 8px; padding: 10px; border: 1px solid var(--pt-border, #ddd); border-radius: 10px; }
+.portal-incident-form label { display: grid; gap: 4px; }
+.portal-incident-actions { display: flex; gap: 8px; align-items: center; }

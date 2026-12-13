@@ -123,8 +123,25 @@ export const everyWeekday = (weekday: number): string => `los ${WEEKDAYS[weekday
 export const isoWeekday = (date: string): number => new Date(`${date}T12:00:00`).getDay() || 7;
 
 export interface PortalDocuments {
-  deliveryNotes: Array<{ id: string; label: string; date: string; total: string }>;
-  invoices: Array<{ id: string; label: string; date: string; total: string; paid: boolean }>;
+  balance: { pending: string; pendingCount: number; overdue: string; overdueCount: number; uninvoicedNotes: string };
+  months: string[];
+  deliveryNotes: Array<{ id: string; label: string; date: string; total: string; state: "uninvoiced" | "invoiced" | "paid" }>;
+  invoices: Array<{ id: string; label: string; date: string; dueDate: string | null; total: string; pending: string; paid: boolean; overdue: boolean }>;
+}
+
+export type IncidentKind = "missing" | "quality" | "other";
+export const INCIDENT_KIND_TEXT: Record<IncidentKind, string> = { missing: "Falta mercancía", quality: "Problema de calidad", other: "Otro problema" };
+export interface PortalIncident {
+  id: string;
+  deliveryNoteId: string;
+  deliveryNoteLabel: string;
+  kind: IncidentKind;
+  note: string;
+  hasPhoto: boolean;
+  status: "open" | "resolved";
+  response: string | null;
+  createdAt: string;
+  resolvedAt: string | null;
 }
 
 async function fetchBlob(path: string): Promise<Blob> {
@@ -140,6 +157,21 @@ export const portalApi = {
   setStandingActive: (id: string, isActive: boolean) => request<{ items: PortalStanding[] }>("PATCH", `/portal/standing/${id}`, { isActive }),
   removeStanding: (id: string) => request<{ items: PortalStanding[] }>("DELETE", `/portal/standing/${id}`),
   documents: () => request<PortalDocuments>("GET", "/portal/documents"),
+  incidents: () => request<{ items: PortalIncident[] }>("GET", "/portal/incidents"),
+  createIncident: (input: { deliveryNoteId: string; kind: IncidentKind; note: string; photo?: { contentType: string; data: string } }) =>
+    request<PortalIncident>("POST", "/portal/incidents", input),
+  incidentPhoto: (id: string) => fetchBlob(`/portal/incidents/${id}/photo`),
+  async openStatement(month: string): Promise<void> {
+    const win = window.open("", "_blank");
+    try {
+      const blob = await fetchBlob(`/portal/documents/statement/${month}/pdf`);
+      const url = URL.createObjectURL(blob);
+      if (win) win.location.href = url; else window.location.href = url;
+    } catch (error) {
+      win?.close();
+      throw error;
+    }
+  },
   productImage: (productId: string) => fetchBlob(`/portal/products/${productId}/image`),
   /** Abre un PDF propio en otra pestaña (la ventana se abre antes para que el móvil no la bloquee). */
   async openPdf(kind: "delivery-notes" | "invoices", id: string): Promise<void> {

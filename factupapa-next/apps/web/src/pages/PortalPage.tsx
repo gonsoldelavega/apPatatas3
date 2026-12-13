@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  PortalApiError, STATE_LABEL, estimate, everyWeekday, euro, formatDate, isoWeekday, portalApi, portalSession, quantityText,
-  type PortalMe, type PortalOrder, type PortalProduct,
+  INCIDENT_KIND_TEXT, PortalApiError, STATE_LABEL, estimate, everyWeekday, euro, formatDate, isoWeekday, portalApi, portalSession, quantityText,
+  type IncidentKind, type PortalMe, type PortalOrder, type PortalProduct,
 } from "../portal/portalApi";
+import { resizeToJpegBase64 } from "../utils/imageResize";
 
 const ERROR_TEXT: Record<string, string> = {
   portal_invalid_credentials: "Usuario o contraseña incorrectos.",
@@ -301,24 +302,112 @@ function History({ products, onRepeat }: { products: PortalProduct[]; onRepeat: 
   );
 }
 
+const NOTE_STATE: Record<string, string> = { uninvoiced: "sin facturar", invoiced: "facturado", paid: "pagado" };
+const monthLabel = (month: string) => new Date(`${month}-15T12:00:00`).toLocaleDateString("es-ES", { month: "long", year: "numeric" });
+
+function IncidentForm({ noteId, label, onDone }: { noteId: string; label: string; onDone: () => void }) {
+  const queryClient = useQueryClient();
+  const [kind, setKind] = useState<IncidentKind>("missing");
+  const [note, setNote] = useState("");
+  const [photo, setPhoto] = useState<string | null>(null);
+  const [photoError, setPhotoError] = useState(false);
+  const send = useMutation({
+    mutationFn: () => portalApi.createIncident({ deliveryNoteId: noteId, kind, note: note.trim(), ...(photo ? { photo: { contentType: "image/jpeg", data: photo } } : {}) }),
+    onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: ["portal", "incidents"] }); onDone(); },
+  });
+  return (
+    <form className="portal-incident-form" onSubmit={(event) => { event.preventDefault(); send.mutate(); }}>
+      <strong>Avisar de un problema en {label}</strong>
+      <label>¿Qué ha pasado?
+        <select value={kind} onChange={(e) => setKind(e.target.value as IncidentKind)}>
+          {(Object.keys(INCIDENT_KIND_TEXT) as IncidentKind[]).map((key) => <option key={key} value={key}>{INCIDENT_KIND_TEXT[key]}</option>)}
+        </select>
+      </label>
+      <label>Cuéntanos qué pasa
+        <textarea rows={3} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Ej.: faltan 2 bolsas de 2,5 kg" />
+      </label>
+      <label>Foto (opcional)
+        <input type="file" accept="image/*" onChange={async (event) => {
+          const file = event.target.files?.[0];
+          setPhotoError(false);
+          if (!file) { setPhoto(null); return; }
+          try { setPhoto(await resizeToJpegBase64(file, 900, 0.7)); } catch { setPhoto(null); setPhotoError(true); }
+        }} />
+      </label>
+      {photoError && <p role="alert" className="portal-error">No se pudo usar esa foto. Prueba con otra.</p>}
+      {send.isError && <p role="alert" className="portal-error">No se pudo enviar el aviso. Inténtalo de nuevo.</p>}
+      <div className="portal-incident-actions">
+        <button type="submit" disabled={send.isPending || !note.trim()}>{send.isPending ? "Enviando…" : "Enviar aviso"}</button>
+        <button type="button" className="portal-link" onClick={onDone}>Cancelar</button>
+      </div>
+    </form>
+  );
+}
+
+function Incidents() {
+  const incidents = useQuery({ queryKey: ["portal", "incidents"], queryFn: () => portalApi.incidents() });
+  const items = incidents.data?.items ?? [];
+  if (!items.length) return null;
+  return (
+    <section className="portal-card" aria-label="Mis avisos">
+      <h2>Mis avisos</h2>
+      <ul className="portal-docs">
+        {items.map((item) => (
+          <li key={item.id}>
+            <span>
+              <strong>{item.deliveryNoteLabel}</strong> · {INCIDENT_KIND_TEXT[item.kind]} · {item.status === "open" ? "pendiente de respuesta" : "resuelto"}
+              <small>{item.note}</small>
+              {item.response && <small>Respuesta: {item.response}</small>}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function Documents() {
   const docs = useQuery({ queryKey: ["portal", "documents"], queryFn: () => portalApi.documents() });
   const [error, setError] = useState(false);
+  const [reporting, setReporting] = useState<string | null>(null);
+  const [month, setMonth] = useState("");
   const open = (kind: "delivery-notes" | "invoices", id: string) => { setError(false); portalApi.openPdf(kind, id).catch(() => setError(true)); };
   if (docs.isLoading) return <p className="portal-muted">Cargando…</p>;
   if (docs.isError) return <p role="alert" className="portal-error">No se pudieron cargar tus documentos.</p>;
-  const { deliveryNotes, invoices } = docs.data!;
+  const { balance, months, deliveryNotes, invoices } = docs.data!;
   if (!deliveryNotes.length && !invoices.length) return <p className="portal-muted">Todavía no tienes albaranes ni facturas emitidos.</p>;
+  const selected = month || months[0] || "";
+  const hasDebt = balance.pendingCount > 0 || Number(balance.uninvoicedNotes) > 0;
   return (
     <>
       {error && <p role="alert" className="portal-error">No se pudo abrir el documento. Inténtalo de nuevo.</p>}
+      {hasDebt && (
+        <section className={`portal-card portal-balance${balance.overdueCount ? " portal-balance--overdue" : ""}`} aria-label="Saldo pendiente">
+          <h2>Pendiente de pago</h2>
+          <p className="portal-balance-total">{euro(balance.pending)}</p>
+          <small>{balance.pendingCount} {balance.pendingCount === 1 ? "factura pendiente" : "facturas pendientes"}</small>
+          {balance.overdueCount > 0 && <p className="portal-error">Vencido: {euro(balance.overdue)} ({balance.overdueCount})</p>}
+          {Number(balance.uninvoicedNotes) > 0 && <small>Albaranes todavía sin facturar: {euro(balance.uninvoicedNotes)}</small>}
+        </section>
+      )}
+      {months.length > 0 && (
+        <section className="portal-card" aria-label="Extracto mensual">
+          <h2>Extracto mensual</h2>
+          <div className="portal-incident-actions">
+            <select value={selected} onChange={(e) => setMonth(e.target.value)} aria-label="Mes">
+              {months.map((m) => <option key={m} value={m}>{monthLabel(m)}</option>)}
+            </select>
+            <button type="button" onClick={() => { setError(false); portalApi.openStatement(selected).catch(() => setError(true)); }}>Ver PDF</button>
+          </div>
+        </section>
+      )}
       {invoices.length > 0 && (
         <section className="portal-card" aria-label="Facturas">
           <h2>Facturas</h2>
           <ul className="portal-docs">
             {invoices.map((doc) => (
               <li key={doc.id}>
-                <span><strong>{doc.label}</strong> · {formatDate(doc.date)}<small>{euro(doc.total)} · {doc.paid ? "pagada" : "pendiente de pago"}</small></span>
+                <span><strong>{doc.label}</strong> · {formatDate(doc.date)}<small>{euro(doc.total)} · {doc.paid ? "pagada" : doc.overdue ? `VENCIDA (pendiente ${euro(doc.pending)})` : `pendiente de pago (${euro(doc.pending)})`}</small></span>
                 <button type="button" onClick={() => open("invoices", doc.id)}>Ver PDF</button>
               </li>
             ))}
@@ -330,14 +419,19 @@ function Documents() {
           <h2>Albaranes</h2>
           <ul className="portal-docs">
             {deliveryNotes.map((doc) => (
-              <li key={doc.id}>
-                <span><strong>{doc.label}</strong> · {formatDate(doc.date)}<small>{euro(doc.total)}</small></span>
-                <button type="button" onClick={() => open("delivery-notes", doc.id)}>Ver PDF</button>
+              <li key={doc.id} className="portal-doc-row">
+                <span><strong>{doc.label}</strong> · {formatDate(doc.date)}<small>{euro(doc.total)} · {NOTE_STATE[doc.state]}</small></span>
+                <span className="portal-doc-buttons">
+                  <button type="button" onClick={() => open("delivery-notes", doc.id)}>Ver PDF</button>
+                  <button type="button" className="portal-link" onClick={() => setReporting(reporting === doc.id ? null : doc.id)}>Avisar de incidencia</button>
+                </span>
+                {reporting === doc.id && <IncidentForm noteId={doc.id} label={doc.label} onDone={() => setReporting(null)} />}
               </li>
             ))}
           </ul>
         </section>
       )}
+      <Incidents />
     </>
   );
 }

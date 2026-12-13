@@ -13,6 +13,7 @@ import { createPortalAdminRoutes, createPortalRoutes } from "./portal/routes.js"
 import { PortalService } from "./portal/service.js";
 import { PortalDocumentsService } from "./portal/documents.js";
 import { PortalStandingService } from "./portal/standing.js";
+import { PortalIncidentsService } from "./portal/incidents.js";
 import { ProductImagesService } from "./portal/images.js";
 import { CompositeNotifier, TelegramNotifier } from "./portal/notify.js";
 import { NotesService } from "./workspace/notes.js";
@@ -129,18 +130,17 @@ const ordersService = new OrdersService(database.pool);
 const telegramToken = process.env.TELEGRAM_BOT_TOKEN?.trim();
 const telegramChats = (process.env.TELEGRAM_CHAT_ID ?? "").split(",").map((value) => value.trim()).filter(Boolean);
 const productImages = new ProductImagesService(database.pool);
-const portal = new PortalService(
-  database.pool,
-  telegramToken && telegramChats.length
-    ? new CompositeNotifier([
-        new TelegramNotifier({
-          botToken: telegramToken,
-          chatIds: telegramChats,
-          ...(config.googleOAuth?.frontendUrl ? { appUrl: config.googleOAuth.frontendUrl.replace(/\/$/, "") } : {}),
-        }),
-      ])
-    : undefined,
-);
+const portalNotifier = telegramToken && telegramChats.length
+  ? new CompositeNotifier([
+      new TelegramNotifier({
+        botToken: telegramToken,
+        chatIds: telegramChats,
+        ...(config.googleOAuth?.frontendUrl ? { appUrl: config.googleOAuth.frontendUrl.replace(/\/$/, "") } : {}),
+      }),
+    ])
+  : undefined;
+const portal = new PortalService(database.pool, portalNotifier);
+const portalIncidents = new PortalIncidentsService(database.pool, portalNotifier);
 // Pedidos fijos semanales: cada 15 minutos se crean los que toquen (quedan «por confirmar»).
 const portalStanding = new PortalStandingService(database.pool, portal);
 const standingTimer = setInterval(() => void portalStanding.generateDue().catch((error: unknown) => log("warn", { event: "portal.standing.run_failed", error: error instanceof Error ? error.message : "unknown" })), 15 * 60_000);
@@ -204,8 +204,8 @@ const server = createApp({
   },
   routes: [
     // Portal de pedidos (va primero: su sesión es propia): rutas del cliente (/portal/*, sesión propia) y del equipo (/portal-admin/*).
-    createPortalRoutes(portal, new PortalDocumentsService(database.pool, deliveryNotes, invoices), productImages, portalStanding),
-    createPortalAdminRoutes(auth, portal, ordersService, productImages),
+    createPortalRoutes(portal, new PortalDocumentsService(database.pool, deliveryNotes, invoices), productImages, portalStanding, portalIncidents),
+    createPortalAdminRoutes(auth, portal, ordersService, productImages, portalIncidents),
     createTeamRoutes(auth, new TeamService(database.pool)),
     createGmailRoutes(auth, gmail, finance, config.authCookieSecure),
     ...(googleExporter ? [createGoogleExportRoutes(auth, googleExporter)] : []),

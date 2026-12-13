@@ -10,6 +10,7 @@ import type { OrdersService } from "../workspace/orders.js";
 import { validateCredentials, validatePortalOrder, type PortalService } from "./service.js";
 import type { PortalDocumentsService } from "./documents.js";
 import { validateStanding, type PortalStandingService } from "./standing.js";
+import { validateIncident, type PortalIncidentsService } from "./incidents.js";
 import { validateImageBody, type ProductImagesService } from "./images.js";
 
 function portalToken(request: IncomingMessage): string {
@@ -21,7 +22,7 @@ function portalToken(request: IncomingMessage): string {
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 /** Rutas del cliente (portal de pedidos). Su sesión es propia: no sirve para la app del equipo. */
-export function createPortalRoutes(service: PortalService, documents?: PortalDocumentsService, images?: ProductImagesService, standing?: PortalStandingService): RouteHandler {
+export function createPortalRoutes(service: PortalService, documents?: PortalDocumentsService, images?: ProductImagesService, standing?: PortalStandingService, incidents?: PortalIncidentsService): RouteHandler {
   return async ({ request, response, url }) => {
     const path = url.pathname;
     if (!path.startsWith("/portal/")) return false;
@@ -63,6 +64,22 @@ export function createPortalRoutes(service: PortalService, documents?: PortalDoc
       }
     }
     if (documents && path === "/portal/documents" && method === "GET") return json(response, 200, await documents.list(identity)), true;
+    if (documents && (match = path.match(/^\/portal\/documents\/statement\/(\d{4}-\d{2})\/pdf$/)) && method === "GET") {
+      const file = await documents.statementPdf(identity, match[1]!);
+      response.writeHead(200, { "content-type": "application/pdf", "content-disposition": `inline; filename="${file.filename}"`, "content-length": String(file.buffer.length), "cache-control": "private, no-store" });
+      response.end(file.buffer);
+      return true;
+    }
+    if (incidents && path === "/portal/incidents" && method === "GET") return json(response, 200, { items: await incidents.listForClient(identity) }), true;
+    if (incidents && path === "/portal/incidents" && method === "POST") {
+      return json(response, 201, await incidents.create(identity, validateIncident(await readJson(request, 500_000)))), true;
+    }
+    if (incidents && (match = path.match(/^\/portal\/incidents\/([^/]+)\/photo$/)) && method === "GET") {
+      const photo = await incidents.photoForClient(identity, requireUuid(match[1]));
+      response.writeHead(200, { "content-type": photo.contentType, "content-length": String(photo.data.length), "cache-control": "private, max-age=86400", "x-content-type-options": "nosniff" });
+      response.end(photo.data);
+      return true;
+    }
     if (documents && (match = path.match(/^\/portal\/documents\/(delivery-notes|invoices)\/([^/]+)\/pdf$/)) && method === "GET") {
       const id = requireUuid(match[2]);
       const file = match[1] === "invoices" ? await documents.invoicePdf(identity, id) : await documents.deliveryNotePdf(identity, id);
@@ -99,7 +116,7 @@ export function createPortalRoutes(service: PortalService, documents?: PortalDoc
 }
 
 /** Rutas del equipo: pedidos por confirmar y accesos de los clientes. */
-export function createPortalAdminRoutes(auth: AuthApplication, service: PortalService, orders: OrdersService, images?: ProductImagesService): RouteHandler {
+export function createPortalAdminRoutes(auth: AuthApplication, service: PortalService, orders: OrdersService, images?: ProductImagesService, incidents?: PortalIncidentsService): RouteHandler {
   return async ({ request, response, url }) => {
     const path = url.pathname;
     if (!path.startsWith("/portal-admin/")) return false;
@@ -111,6 +128,21 @@ export function createPortalAdminRoutes(auth: AuthApplication, service: PortalSe
       return json(response, 200, { items: await service.adminOrders(identity, url.searchParams.get("status") ?? "pending") }), true;
     }
     if (path === "/portal-admin/orders/count" && method === "GET") return json(response, 200, await service.pendingCount(identity)), true;
+    if (incidents && path === "/portal-admin/incidents" && method === "GET") {
+      return json(response, 200, { items: await incidents.adminList(identity, url.searchParams.get("status") ?? "open") }), true;
+    }
+    if (incidents && path === "/portal-admin/incidents/count" && method === "GET") return json(response, 200, await incidents.openCount(identity)), true;
+    if (incidents && (match = path.match(/^\/portal-admin\/incidents\/([^/]+)\/photo$/)) && method === "GET") {
+      const photo = await incidents.adminPhoto(identity, requireUuid(match[1]));
+      response.writeHead(200, { "content-type": photo.contentType, "content-length": String(photo.data.length), "cache-control": "private, no-store", "x-content-type-options": "nosniff" });
+      response.end(photo.data);
+      return true;
+    }
+    if (incidents && (match = path.match(/^\/portal-admin\/incidents\/([^/]+)\/resolve$/)) && method === "POST") {
+      const body = await readJson(request, 2_000);
+      assertAllowedKeys(body, ["response"]);
+      return json(response, 200, await incidents.resolve(identity, requireUuid(match[1]), body.response)), true;
+    }
     if (path === "/portal-admin/availability" && method === "GET") return json(response, 200, { items: await service.availability(identity) }), true;
     if (images && (match = path.match(/^\/portal-admin\/products\/([^/]+)\/image$/))) {
       const productId = requireUuid(match[1]);

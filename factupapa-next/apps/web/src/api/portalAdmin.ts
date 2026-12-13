@@ -27,6 +27,20 @@ export interface PortalAccount {
   password?: string;
 }
 
+export interface PortalAdminIncident {
+  id: string;
+  contactName: string;
+  deliveryNoteLabel: string;
+  kind: "missing" | "quality" | "other";
+  note: string;
+  hasPhoto: boolean;
+  status: "open" | "resolved";
+  response: string | null;
+  createdAt: string;
+  resolvedAt: string | null;
+  resolvedByName: string | null;
+}
+
 const json = (value: unknown) => JSON.stringify(value);
 
 export const portalAdminApi = {
@@ -37,6 +51,10 @@ export const portalAdminApi = {
     apiClient.request<PortalAdminOrder>(`/portal-admin/orders/${id}/confirm`, { method: "POST", body: json(deliverer ? { deliverer } : {}) }),
   reject: (id: string, reason: string) =>
     apiClient.request<PortalAdminOrder>(`/portal-admin/orders/${id}/reject`, { method: "POST", body: json({ reason }) }),
+  incidents: (status: "open" | "resolved" | "all" = "open") => apiClient.request<{ items: PortalAdminIncident[] }>(`/portal-admin/incidents?status=${status}`),
+  incidentCount: () => apiClient.request<{ open: number }>("/portal-admin/incidents/count"),
+  resolveIncident: (id: string, response: string) =>
+    apiClient.request<PortalAdminIncident>(`/portal-admin/incidents/${id}/resolve`, { method: "POST", body: json({ response }) }),
   availability: () => apiClient.request<{ items: Array<{ productId: string; name: string; unavailable: boolean; hasImage: boolean }> }>("/portal-admin/availability"),
   setAvailable: (productId: string, available: boolean) =>
     apiClient.request<{ ok: boolean }>(`/portal-admin/products/${productId}/availability`, { method: "PUT", body: json({ available }) }),

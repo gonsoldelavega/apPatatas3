@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { useState } from "react";
 import { ordersApi } from "../api/workspace";
 import { EmptyState } from "../ui/EmptyState";
-import { PortalAvailability, PortalOrdersInbox, usePortalPending } from "../workspace/PortalOrdersInbox";
+import { PortalAvailability, PortalIncidentsInbox, PortalOrdersInbox, usePortalIncidentsOpen, usePortalPending } from "../workspace/PortalOrdersInbox";
 import { NewOrderForm } from "../workspace/NewOrderForm";
 import { OrderCard } from "../workspace/OrderCard";
 import { groupOrders, longDayLabel } from "../workspace/helpers";
@@ -13,6 +13,7 @@ import { todayLocal } from "../utils/format";
 export function OrdersPage() {
   const [tab, setTab] = useState<"portal" | "pending" | "delivered" | "cancelled">("pending");
   const portalPending = usePortalPending();
+  const incidentsOpen = usePortalIncidentsOpen();
   const [creating, setCreating] = useState(false);
   const orders = useQuery({ queryKey: ["orders", tab], queryFn: () => ordersApi.list(tab === "portal" ? "pending" : tab), enabled: tab !== "portal" });
   const items = orders.data?.items ?? [];
@@ -41,7 +42,7 @@ export function OrdersPage() {
 
       <div className="segmented" role="tablist" aria-label="Estado de los pedidos">
         <button type="button" role="tab" aria-selected={tab === "portal"} className={tab === "portal" ? "active" : ""} onClick={() => setTab("portal")}>
-          Del portal{portalPending.data?.pending ? ` (${portalPending.data.pending})` : ""}
+          Del portal{(portalPending.data?.pending ?? 0) + (incidentsOpen.data?.open ?? 0) ? ` (${(portalPending.data?.pending ?? 0) + (incidentsOpen.data?.open ?? 0)})` : ""}
         </button>
         <button type="button" role="tab" aria-selected={tab === "pending"} className={tab === "pending" ? "active" : ""} onClick={() => setTab("pending")}>
           Pendientes
@@ -55,7 +56,7 @@ export function OrdersPage() {
       </div>
 
       {tab === "portal" ? (
-        <><PortalOrdersInbox /><PortalAvailability /></>
+        <><PortalIncidentsInbox /><PortalOrdersInbox /><PortalAvailability /></>
       ) : orders.isLoading ? (
         <p className="form-hint">Cargando pedidos…</p>
       ) : orders.isError ? (

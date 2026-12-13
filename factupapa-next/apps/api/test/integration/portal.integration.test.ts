@@ -18,6 +18,7 @@ import { createPortalAdminRoutes, createPortalRoutes } from "../../src/portal/ro
 import { PortalDocumentsService } from "../../src/portal/documents.js";
 import { ProductImagesService } from "../../src/portal/images.js";
 import { isoWeekday, PortalStandingService } from "../../src/portal/standing.js";
+import { PortalIncidentsService } from "../../src/portal/incidents.js";
 import { DeliveryNoteService } from "../../src/delivery-notes/service.js";
 import { InvoiceService } from "../../src/invoices/service.js";
 import { PortalService } from "../../src/portal/service.js";
@@ -43,6 +44,7 @@ let productId = "";
 let unpricedId = "";
 let ownerIdentity: SessionIdentity;
 let standingService: PortalStandingService;
+const incidentAlerts: Array<{ contactName: string; deliveryNote: string }> = [];
 const deliveryNotes = () => new DeliveryNoteService(api.pool);
 let carrotId = "";
 let garlicId = "";
@@ -135,6 +137,7 @@ before(async () => {
   const portal = new PortalService(api.pool, { newOrder: async (summary) => { sent.push(summary); } });
   Reflect.set(globalThis, "portalSent", sent);
   standingService = new PortalStandingService(api.pool, portal);
+  const incidents = new PortalIncidentsService(api.pool, { newIncident: async (summary) => { incidentAlerts.push(summary); } });
   server = createApp({
     database: api,
     auth,
@@ -149,8 +152,8 @@ before(async () => {
         orders,
         ledger: new LedgerService(api.pool),
       }),
-      createPortalRoutes(portal, new PortalDocumentsService(api.pool, new DeliveryNoteService(api.pool), new InvoiceService(api.pool)), new ProductImagesService(api.pool), standingService),
-      createPortalAdminRoutes(auth, portal, orders, new ProductImagesService(api.pool)),
+      createPortalRoutes(portal, new PortalDocumentsService(api.pool, new DeliveryNoteService(api.pool), new InvoiceService(api.pool)), new ProductImagesService(api.pool), standingService, incidents),
+      createPortalAdminRoutes(auth, portal, orders, new ProductImagesService(api.pool), incidents),
     ],
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -416,6 +419,12 @@ test("documentos: el cliente descarga SUS albaranes y facturas emitidos, nunca l
   const list = await read(await portalCall("GET", "/portal/documents", portalToken));
   assert.deepEqual(list.deliveryNotes.map((n: { id: string }) => n.id), [mine], "solo su albarán emitido");
   assert.deepEqual(list.invoices.map((n: { id: string }) => n.id), [issuedInvoice.id]);
+  assert.equal(list.balance.pendingCount, 1);
+  assert.equal(Number(list.balance.pending).toFixed(2), Number(issuedInvoice.total).toFixed(2), "sin cobros, todo está pendiente");
+  assert.equal(list.invoices[0].paid, false);
+  assert.ok(list.months.includes("2026-07"));
+  assert.equal(list.deliveryNotes[0].state, "uninvoiced");
+  assert.ok(Number(list.balance.uninvoicedNotes) > 0);
   const pdf = await portalCall("GET", `/portal/documents/delivery-notes/${mine}/pdf`, portalToken);
   assert.equal(pdf.status, 200);
   assert.equal(pdf.headers.get("content-type"), "application/pdf");
@@ -474,4 +483,52 @@ test("pedido fijo semanal: se crea una plantilla y cada semana aparece un pedido
   assert.equal((await read(await portalCall("GET", "/portal/standing", portalToken))).items.length, 0);
   assert.equal((await portalCall("DELETE", `/portal/standing/${id}`, portalToken)).status, 404);
   assert.equal((await portalCall("GET", "/portal/standing")).status, 401);
+});
+
+test("extracto mensual en PDF: solo con mes válido y con sesión", async () => {
+  const ok = await portalCall("GET", "/portal/documents/statement/2026-07/pdf", portalToken);
+  assert.equal(ok.status, 200);
+  assert.equal(ok.headers.get("content-type"), "application/pdf");
+  assert.equal(Buffer.from(await ok.arrayBuffer()).subarray(0, 4).toString(), "%PDF");
+  assert.equal((await portalCall("GET", "/portal/documents/statement/2026-13/pdf", portalToken)).status, 400);
+  assert.equal((await portalCall("GET", "/portal/documents/statement/2026-07/pdf")).status, 401);
+  assert.equal((await portalCall("GET", "/portal/documents/statement/2020-01/pdf", portalToken)).status, 200, "un mes sin documentos sale vacío, no falla");
+});
+
+test("incidencias: el cliente avisa de un problema en SU albarán, el equipo la ve, responde y el cliente lo ve", async () => {
+  const notes = deliveryNotes();
+  const note = await notes.create(ownerIdentity, { contactId: customerId, series: "ALB", issueDate: "2026-07-20" });
+  await notes.addLine(ownerIdentity, note!.id, { productId, quantity: "5" });
+  const issued = (await notes.issue(ownerIdentity, note!.id))!.id;
+  const foreignContact = await withTenantTransaction(api.pool, ownerIdentity, async (client) => (await client.query<{ id: string }>(
+    `insert into contacts(company_id,kind,legal_name,trade_name,tax_id,address) values($1,'customer','Tercero SL','Tercero','TEST-PT-T','{}') returning id`, [ownerIdentity.companyId])).rows[0]!.id);
+  const foreignNote = await notes.create(ownerIdentity, { contactId: foreignContact, series: "ALB", issueDate: "2026-07-20" });
+  await notes.addLine(ownerIdentity, foreignNote!.id, { productId, quantity: "1" });
+  const foreignIssued = (await notes.issue(ownerIdentity, foreignNote!.id))!.id;
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(400, 9)]).toString("base64");
+  const send = (body: unknown) => portalCall("POST", "/portal/incidents", portalToken, body);
+  assert.equal((await send({ deliveryNoteId: issued, kind: "robo", note: "x" })).status, 400, "tipo desconocido");
+  assert.equal((await send({ deliveryNoteId: issued, kind: "missing", note: "" })).status, 400, "hay que explicar el problema");
+  assert.equal((await send({ deliveryNoteId: issued, kind: "missing", note: "Faltan 2 bolsas", photo: { contentType: "image/jpeg", data: "AAAA" } })).status, 400, "foto no válida");
+  assert.equal((await send({ deliveryNoteId: foreignIssued, kind: "missing", note: "Faltan 2 bolsas" })).status, 404, "albarán de otro cliente");
+  const created = await send({ deliveryNoteId: issued, kind: "missing", note: "Faltan 2 bolsas", photo: { contentType: "image/jpeg", data: jpeg } });
+  assert.equal(created.status, 201);
+  const incident = await read(created);
+  assert.equal(incident.status, "open");
+  assert.equal(incident.hasPhoto, true);
+  assert.equal(incidentAlerts.at(-1)?.contactName, "Bar Royal", "avisa al equipo");
+  assert.equal((await read(await call("GET", "/portal-admin/incidents/count", partnerToken))).open, 1);
+  const open = (await read(await call("GET", "/portal-admin/incidents", partnerToken))).items;
+  assert.equal(open.length, 1);
+  assert.equal(open[0].contactName, "Bar Royal");
+  assert.equal((await read(await call("GET", "/portal-admin/incidents", otherToken))).items.length, 0, "otra empresa no las ve");
+  assert.equal((await call("GET", `/portal-admin/incidents/${incident.id}/photo`, partnerToken)).status, 200);
+  assert.equal((await portalCall("GET", `/portal/incidents/${incident.id}/photo`, portalToken)).status, 200);
+  const resolved = await call("POST", `/portal-admin/incidents/${incident.id}/resolve`, partnerToken, { response: "Te las llevamos mañana" });
+  assert.equal(resolved.status, 200);
+  assert.equal((await call("POST", `/portal-admin/incidents/${incident.id}/resolve`, partnerToken, {})).status, 409, "no se resuelve dos veces");
+  const mine = (await read(await portalCall("GET", "/portal/incidents", portalToken))).items;
+  assert.equal(mine[0].status, "resolved");
+  assert.equal(mine[0].response, "Te las llevamos mañana");
+  assert.equal((await read(await call("GET", "/portal-admin/incidents/count", ownerToken))).open, 0);
 });
