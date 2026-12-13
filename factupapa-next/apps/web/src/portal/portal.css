@@ -48,8 +48,8 @@
 .portal-product--off { opacity: .6; } .portal-badge--off { background: #f6dede; color: var(--pt-err); flex: none; }
 .portal-usual { width: 100%; text-align: left; font-weight: 700; border-color: var(--pt-accent) !important; color: var(--pt-accent) !important; margin: 4px 0 8px; }
 .portal-tabs button { padding: 10px 4px; font-size: .9rem; }
-.portal-photo { width: 64px; height: 64px; object-fit: cover; border-radius: 10px; flex: none; background: var(--pt-line); }
-.portal-product { gap: 10px; }
+.portal-photo { width: 52px; height: 52px; object-fit: cover; border-radius: 10px; flex: none; background: var(--pt-line); }
+.portal-product { gap: 8px; } .portal-product__info { flex: 1 1 0; } .portal-stepper button { width: 40px !important; } .portal-stepper input { width: 52px !important; } .portal-lines strong { white-space: nowrap; }
 .portal-docs { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
 .portal-docs li { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .portal-docs small { display: block; color: var(--pt-muted); }

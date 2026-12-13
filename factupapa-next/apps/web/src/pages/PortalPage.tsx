@@ -61,7 +61,7 @@ function ProductPhoto({ product }: { product: PortalProduct }) {
     retry: false,
   });
   if (!image.data) return null;
-  return <img className="portal-photo" src={image.data} alt={product.name} loading="lazy" width={64} height={64} />;
+  return <img className="portal-photo" src={image.data} alt={product.name} loading="lazy" width={52} height={52} />;
 }
 
 function OrderForm({ me, products, quantities, setQuantities, onSent, onRepeat }: {
