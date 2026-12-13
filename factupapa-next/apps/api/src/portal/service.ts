@@ -218,6 +218,8 @@ interface CatalogRow {
 
 export class PortalService {
   private readonly limiter = new LoginRateLimiter(10, 15 * 60_000);
+  /** Freno global: el hash de contraseñas cuesta CPU, así que se acota el total de intentos de login por minuto, sean del usuario que sean. */
+  private readonly globalLimiter = new LoginRateLimiter(240, 60_000);
   private dummyHash: Promise<string> | undefined;
 
   constructor(
@@ -233,7 +235,7 @@ export class PortalService {
   // ── Acceso del cliente ─────────────────────────────────────────────────────
   async login(username: string, password: string, rateKey: string): Promise<{ token: string; expiresAt: string; name: string }> {
     const key = `${rateKey}|${username.toLowerCase()}`;
-    if (!this.limiter.consume(key)) throw new HttpError("portal_too_many_attempts", 429);
+    if (!this.globalLimiter.consume("all") || !this.limiter.consume(key)) throw new HttpError("portal_too_many_attempts", 429);
     const found = await this.pool.query<{
       account_id: string; company_id: string; password_hash: string; is_active: boolean; locked_until: Date | null; contact_name: string;
     }>("select * from portal_lookup_account($1)", [username.toLowerCase()]);
