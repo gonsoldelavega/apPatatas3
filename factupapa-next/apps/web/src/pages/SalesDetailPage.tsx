@@ -112,7 +112,7 @@ export function SalesDetailPage() {
   const payments = useQuery({
     queryKey: ["invoice-payments", id],
     queryFn: () => accountsApi.invoicePayments(id),
-    enabled: !partner && Boolean(invoice) && documentQuery.data?.status === "issued",
+    enabled: Boolean(invoice) && documentQuery.data?.status === "issued",
   });
   const addPayment = useMutation({
     mutationFn: async () => {
@@ -598,7 +598,7 @@ export function SalesDetailPage() {
           </div>
         </div>
       </section>
-      {invoiceItem?.status === "issued" && !partner && (
+      {invoiceItem?.status === "issued" && (
         <section className="detail-card payment-card">
           <div className="section-heading">
             <div>
@@ -608,7 +608,7 @@ export function SalesDetailPage() {
                 {({ unpaid: "Pendiente", partial: "Parcial", overdue: "Vencida", paid: "Pagada" } as const)[invoiceItem.paymentStatus ?? "unpaid"]}
               </span>
             </div>
-            {invoiceItem.paymentStatus !== "paid" && (
+            {!partner && invoiceItem.paymentStatus !== "paid" && (
               <PaymentReminderButton invoice={invoiceItem} />
             )}
             {invoiceItem.paymentStatus !== "paid" && (

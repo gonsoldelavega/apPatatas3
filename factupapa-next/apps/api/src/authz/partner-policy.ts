@@ -147,6 +147,9 @@ const rules: Rule[] = [
   { methods: ["POST"], pattern: /^\/delivery-notes$/, decide: bodyCheck("delivery_note_create") },
   { methods: ["PATCH"], pattern: new RegExp(`^/delivery-notes/(${UUID})$`), decide: doc("delivery_note", "edit") },
   { methods: ["POST"], pattern: new RegExp(`^/delivery-notes/(${UUID})/(?:issue|lines)$`), decide: doc("delivery_note", "edit") },
+  // Cobros de facturas: el socio puede ver y registrar un cobro (marcar pagada) en facturas visibles para él.
+  // Borrar un cobro (DELETE /payments/:id) sigue siendo solo del maestro.
+  { methods: ["GET", "POST"], pattern: new RegExp(`^/invoices/(${UUID})/payments$`), decide: doc("invoice", "read") },
   // Marcar un albarán como cobrado: lo hace quien cobra, aunque no lo haya creado.
   { methods: ["POST"], pattern: new RegExp(`^/delivery-notes/${UUID}/paid$`), decide: () => plain },
   { methods: ["PATCH", "DELETE"], pattern: new RegExp(`^/delivery-notes/(${UUID})/lines/[^/]+$`), decide: doc("delivery_note", "edit") },

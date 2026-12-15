@@ -577,7 +577,7 @@ export function SalesPage() {
           const actionBusy =
             quickAction.isPending && quickAction.variables?.invoice.id === invoice.id;
           const collectBusy = quickCollect.isPending && quickCollect.variables?.id === invoice.id;
-          const canCollect = !partner && item.status === "issued" && invoice.paymentStatus !== "paid" && Number(invoice.balanceDue ?? invoice.total) > 0;
+          const canCollect = item.status === "issued" && invoice.paymentStatus !== "paid" && Number(invoice.balanceDue ?? invoice.total) > 0;
           return (
             <article className="invoice-list-card" key={item.id}>
               {card}
@@ -606,7 +606,7 @@ export function SalesPage() {
                     >
                       <Printer aria-hidden="true" />
                     </button>
-                    {canCollect && invoice.paymentStatus === "overdue" && <PaymentReminderButton invoice={invoice} compact />}
+                    {!partner && canCollect && invoice.paymentStatus === "overdue" && <PaymentReminderButton invoice={invoice} compact />}
                     {canCollect && (
                       <button
                         type="button"

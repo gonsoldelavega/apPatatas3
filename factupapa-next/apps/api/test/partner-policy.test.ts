@@ -152,11 +152,20 @@ test("el socio NO puede tocar precios, clientes, proveedores, compras, gastos ni
   }
 });
 
-test("el socio NO puede anular, borrar ni cobrar documentos", () => {
+test("el socio puede registrar cobros de facturas visibles, pero no borrarlos", () => {
+  for (const method of ["GET", "POST"]) {
+    const decision = evaluate(method, `/invoices/${id}/payments`);
+    assert.equal(decision.allowed, true, `${method} payments`);
+    assert.deepEqual((decision as { document?: unknown }).document, { kind: "invoice", id, mode: "read" });
+  }
+  assert.equal(evaluate("DELETE", `/payments/${id}`).allowed, false);
+  assert.equal(evaluate("POST", `/purchases/${id}/payments`).allowed, false, "los pagos de compras siguen siendo del maestro");
+});
+
+test("el socio NO puede anular ni borrar documentos", () => {
   const denied: Array<[string, string]> = [
     ["POST", `/invoices/${id}/cancel`],
     ["POST", `/invoices/${id}/delete-mistaken`],
-    ["POST", `/invoices/${id}/payments`],
     ["DELETE", `/payments/${id}`],
     ["POST", `/delivery-notes/${id}/cancel`],
     ["DELETE", `/delivery-notes/${id}`],

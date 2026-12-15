@@ -11,6 +11,8 @@ import { ContactService } from "../../src/contacts/service.js";
 import { createContactRoutes } from "../../src/contacts/routes.js";
 import { createDatabaseProbe, withTenantTransaction, type Database } from "../../src/database/client.js";
 import { DeliveryNoteService } from "../../src/delivery-notes/service.js";
+import { AccountsService } from "../../src/accounts/service.js";
+import { createAccountsRoutes } from "../../src/accounts/routes.js";
 import { createDeliveryNoteRoutes } from "../../src/delivery-notes/routes.js";
 import { createFinanceRoutes } from "../../src/finance/routes.js";
 import { createFridgeLinesRoutes } from "../../src/stock/fridge-lines-routes.js";
@@ -129,6 +131,7 @@ before(async () => {
       createTeamRoutes(auth, new TeamService(api.pool)),
       createInvoiceRoutes(auth, invoices),
       createDeliveryNoteRoutes(auth, delivery),
+      createAccountsRoutes(auth, new AccountsService(api.pool)),
       createFinanceRoutes(auth, financeService),
       createFridgeLinesRoutes(auth, new FridgeLinesService(api.pool, financeService)),
       createContactRoutes(auth, new ContactService(api.pool)),
@@ -385,9 +388,8 @@ test("el socio puede crear y emitir albaranes y facturas, pero con fecha dentro 
   assert.equal((await call("POST", `/invoices/${invoice.id}/issue`, partnerToken)).status, 200);
 });
 
-test("el socio NO puede anular, borrar, cobrar, editar emitidos ni facturar albaranes antiguos", async () => {
+test("el socio NO puede anular, borrar, editar emitidos ni facturar albaranes antiguos", async () => {
   assert.equal((await call("POST", `/invoices/${newInvoiceId}/cancel`, partnerToken)).status, 403);
-  assert.equal((await call("POST", `/invoices/${newInvoiceId}/payments`, partnerToken, { amount: "1", paidOn: "2026-11-20", method: "cash" })).status, 403);
   assert.equal((await call("PATCH", `/invoices/${newInvoiceId}`, partnerToken, { notes: "cambio" })).status, 403, "factura emitida: no editable");
   // Regla acordada: un socio SÍ puede añadir y quitar líneas de una factura emitida, pero no editar sus datos ni sus líneas, ni borrarla.
   assert.notEqual((await call("POST", `/invoices/${newInvoiceId}/lines`, partnerToken, { productId, quantity: "1" })).status, 403, "añadir líneas está permitido");
@@ -397,6 +399,15 @@ test("el socio NO puede anular, borrar, cobrar, editar emitidos ni facturar alba
   assert.equal((await call("POST", `/delivery-notes/${newNoteId}/cancel`, partnerToken)).status, 403);
   assert.equal((await call("POST", "/delivery-notes/from-last", partnerToken, { contactId: customerId })).status, 403);
   assert.equal((await call("POST", "/invoices/from-delivery-notes", partnerToken, { deliveryNoteIds: [oldNoteId], series: "F", issueDate: "2026-11-20" })).status, 404);
+});
+
+test("el socio puede registrar el cobro de una factura emitida, pero no borrarlo", async () => {
+  const paid = await call("POST", `/invoices/${newInvoiceId}/payments`, partnerToken, { amount: "1", paidAt: "2026-11-20T10:00:00Z", method: "cash" });
+  assert.equal(paid.status, 201, "marcar pagada: permitido al socio");
+  const payment = await json<{ id: string }>(paid);
+  assert.equal((await call("GET", `/invoices/${newInvoiceId}/payments`, partnerToken)).status, 200);
+  assert.equal((await call("DELETE", `/payments/${payment.id}`, partnerToken)).status, 403, "borrar un cobro: solo el maestro");
+  assert.equal((await call("DELETE", `/payments/${payment.id}`, masterToken)).status, 204, "el maestro sí");
 });
 
 test("el maestro sigue viéndolo todo y modificándolo todo", async () => {
