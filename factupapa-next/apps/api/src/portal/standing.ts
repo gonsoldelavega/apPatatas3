@@ -3,6 +3,7 @@ import { withTenantTransaction } from "../database/client.js";
 import { assertAllowedKeys } from "../domain/validation.js";
 import { HttpError } from "../http/errors.js";
 import { log } from "../observability/logger.js";
+import { visibleProducts } from "./visibility.js";
 import { addDays, madridNow } from "./window.js";
 import { validatePortalOrder, type PortalIdentity, type PortalOrderInput, type PortalService } from "./service.js";
 
@@ -82,12 +83,9 @@ export class PortalStandingService {
       const count = await client.query<{ n: number }>("select count(*)::int n from portal_standing_orders where account_id = $1", [identity.accountId]);
       if ((count.rows[0]?.n ?? 0) >= MAX_STANDING_PER_ACCOUNT) throw new HttpError("portal_too_many_orders", 429);
       // Solo productos que el cliente tiene en su catálogo.
-      const allowed = await client.query<{ id: string }>(
-        `select p.id from products p join contact_product_prices cpp on cpp.company_id = p.company_id and cpp.product_id = p.id and cpp.contact_id = $2 and cpp.is_active = true
-          where p.is_active = true and p.id = any($1::uuid[])`,
-        [input.lines.map((line) => line.productId), identity.contactId],
-      );
-      if (allowed.rowCount !== input.lines.length) throw new HttpError("portal_product_unavailable", 422);
+      const allowed = await visibleProducts<{ id: string; name: string; price: string | null }>(
+        client, identity.contactId, "p.id, p.name, cpp.price::text price", input.lines.map((line) => line.productId));
+      if (allowed.length !== input.lines.length) throw new HttpError("portal_product_unavailable", 422);
       const created = await client.query<{ id: string }>(
         `insert into portal_standing_orders(company_id, account_id, contact_id, weekday, delivery_from, delivery_to, wants_invoice, notes)
          values ($1, $2, $3, $4, $5::time, $6::time, $7, $8) returning id`,

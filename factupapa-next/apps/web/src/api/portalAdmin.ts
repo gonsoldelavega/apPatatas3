@@ -60,9 +60,11 @@ export const portalAdminApi = {
   incidentCount: () => apiClient.request<{ open: number }>("/portal-admin/incidents/count"),
   resolveIncident: (id: string, response: string) =>
     apiClient.request<PortalAdminIncident>(`/portal-admin/incidents/${id}/resolve`, { method: "POST", body: json({ response }) }),
-  availability: () => apiClient.request<{ items: Array<{ productId: string; name: string; unavailable: boolean; hasImage: boolean }> }>("/portal-admin/availability"),
+  availability: () => apiClient.request<{ items: Array<{ productId: string; name: string; unavailable: boolean; hidden: boolean; hasImage: boolean }> }>("/portal-admin/availability"),
   setAvailable: (productId: string, available: boolean) =>
     apiClient.request<{ ok: boolean }>(`/portal-admin/products/${productId}/availability`, { method: "PUT", body: json({ available }) }),
+  setVisible: (productId: string, visible: boolean) =>
+    apiClient.request<{ ok: boolean }>(`/portal-admin/products/${productId}/visibility`, { method: "PUT", body: json({ visible }) }),
   setImage: (productId: string, data: string) =>
     apiClient.request<{ ok: boolean }>(`/portal-admin/products/${productId}/image`, { method: "PUT", body: json({ contentType: "image/jpeg", data }) }),
   removeImage: (productId: string) => apiClient.request<{ ok: boolean }>(`/portal-admin/products/${productId}/image`, { method: "DELETE" }),

@@ -172,6 +172,11 @@ export function PortalAvailability() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["portalAdmin", "availability"] }),
     onError: () => toast.show("No se pudo cambiar."),
   });
+  const visibility = useMutation({
+    mutationFn: (item: { productId: string; hidden: boolean }) => portalAdminApi.setVisible(item.productId, item.hidden),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["portalAdmin", "availability"] }),
+    onError: () => toast.show("No se pudo cambiar."),
+  });
   const photo = useMutation({
     mutationFn: async ({ productId, file }: { productId: string; file: File }) => portalAdminApi.setImage(productId, await resizeToJpegBase64(file)),
     onSuccess: () => { toast.show("Foto guardada."); return queryClient.invalidateQueries({ queryKey: ["portalAdmin", "availability"] }); },
@@ -186,7 +191,7 @@ export function PortalAvailability() {
   return (
     <section className="portal-inbox" aria-label="Disponibilidad en el portal">
       <h2>Disponibilidad en el portal</h2>
-      <p className="form-hint">Toca un producto para marcarlo como agotado: los clientes lo verán «Agotado hoy» y no podrán pedirlo.</p>
+      <p className="form-hint">Toca un producto para marcarlo como agotado (los clientes lo verán «Agotado hoy»). «Ocultar» lo quita del portal por completo, útil para artículos internos. Lo que no es patata sale siempre «a consultar», sin precio asignado.</p>
       <div className="portal-avail">
         {items.map((item) => (
           <div key={item.productId} className="portal-avail__row">
@@ -199,6 +204,14 @@ export function PortalAvailability() {
             >
               {item.unavailable ? "✕ " : "✓ "}{item.name}
             </button>
+            <button
+              type="button"
+              className="compact-action"
+              aria-pressed={item.hidden}
+              aria-label={item.hidden ? `Mostrar ${item.name} a los clientes` : `Ocultar ${item.name} a los clientes`}
+              disabled={visibility.isPending}
+              onClick={() => visibility.mutate({ productId: item.productId, hidden: item.hidden })}
+            >{item.hidden ? "👁 Mostrar" : "🚫 Ocultar"}</button>
             <label className="compact-action portal-avail__photo">
               {item.hasImage ? "📷 Cambiar foto" : "📷 Añadir foto"}
               <input type="file" accept="image/*" hidden disabled={photo.isPending} onChange={(event) => {

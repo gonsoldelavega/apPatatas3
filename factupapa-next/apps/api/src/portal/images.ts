@@ -2,6 +2,7 @@ import type { Pool } from "pg";
 import type { SessionIdentity } from "../auth/repository.js";
 import { withTenantTransaction } from "../database/client.js";
 import { assertAllowedKeys } from "../domain/validation.js";
+import { visibleProducts } from "./visibility.js";
 import { HttpError } from "../http/errors.js";
 import type { PortalIdentity } from "./service.js";
 
@@ -46,12 +47,10 @@ export class ProductImagesService {
   /** Solo se sirve la foto de un producto que ese cliente tiene en su catálogo. */
   async forClient(identity: PortalIdentity, productId: string): Promise<{ contentType: string; data: Buffer }> {
     return withTenantTransaction(this.pool, { companyId: identity.companyId, userId: identity.accountId }, async (client) => {
-      const found = await client.query<{ content_type: string; data: Buffer }>(
-        `select i.content_type, i.data from product_images i
-           join contact_product_prices cpp on cpp.company_id = i.company_id and cpp.product_id = i.product_id and cpp.contact_id = $2 and cpp.is_active = true
-          where i.product_id = $1`,
-        [productId, identity.contactId],
-      );
+      // Solo si el producto está en el catálogo de ese cliente.
+      const visible = await visibleProducts<{ id: string; name: string; price: string | null }>(client, identity.contactId, "p.id, p.name, cpp.price::text price", [productId]);
+      if (!visible.length) throw new HttpError("not_found", 404);
+      const found = await client.query<{ content_type: string; data: Buffer }>("select content_type, data from product_images where product_id = $1", [productId]);
       const row = found.rows[0];
       if (!row) throw new HttpError("not_found", 404);
       return { contentType: row.content_type, data: row.data };

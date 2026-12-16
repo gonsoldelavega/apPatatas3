@@ -161,6 +161,13 @@ export function createPortalAdminRoutes(auth: AuthApplication, service: PortalSe
         return json(response, 200, { ok: true }), true;
       }
     }
+    if ((match = path.match(/^\/portal-admin\/products\/([^/]+)\/visibility$/)) && method === "PUT") {
+      const body = await readJson(request, 200);
+      assertAllowedKeys(body, ["visible"]);
+      if (typeof body.visible !== "boolean") throw new HttpError("invalid_request", 400);
+      await service.setVisibility(identity, requireUuid(match[1]), body.visible);
+      return json(response, 200, { ok: true }), true;
+    }
     if ((match = path.match(/^\/portal-admin\/products\/([^/]+)\/availability$/)) && method === "PUT") {
       const body = await readJson(request, 200);
       assertAllowedKeys(body, ["available"]);

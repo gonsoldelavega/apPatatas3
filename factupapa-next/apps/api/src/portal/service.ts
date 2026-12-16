@@ -9,6 +9,7 @@ import { HttpError, isPostgresUniqueViolation } from "../http/errors.js";
 import { actorName, optionalTextValue, positiveDecimal, uuidValue } from "../workspace/common.js";
 import { optionalDeliverer, type OrdersService, type OrderCreate } from "../workspace/orders.js";
 import { orderWindow, slotsText } from "./window.js";
+import { visibleProducts } from "./visibility.js";
 import { productRules, validDeliveryWindow, windowText } from "./rules.js";
 
 const SESSION_DAYS = 30;
@@ -210,7 +211,7 @@ interface CatalogRow {
   unit: string;
   packageKind: string;
   unitsPerPackage: string | null;
-  price: string;
+  price: string | null;
   taxRate: string;
   unavailable: boolean;
   imageVersion: string | null;
@@ -331,20 +332,12 @@ export class PortalService {
 
   // ── Catálogo y pedidos ─────────────────────────────────────────────────────
   private async catalogRows(client: PoolClient, contactId: string, productIds?: string[]): Promise<CatalogRow[]> {
-    const result = await client.query<CatalogRow>(
-      `select p.id, p.name, p.unit, p.package_kind "packageKind", p.units_per_package::text "unitsPerPackage",
+    return visibleProducts<CatalogRow>(client, contactId,
+      `p.id, p.name, p.unit, p.package_kind "packageKind", p.units_per_package::text "unitsPerPackage",
               cpp.price::text price, p.tax_rate::text "taxRate",
               exists(select 1 from portal_unavailable u where u.company_id = p.company_id and u.product_id = p.id) unavailable,
-              (select extract(epoch from i.updated_at)::bigint::text from product_images i where i.company_id = p.company_id and i.product_id = p.id) "imageVersion"
-         from products p
-         join contact_product_prices cpp
-           on cpp.company_id = p.company_id and cpp.product_id = p.id and cpp.contact_id = $1
-        where p.is_active = true and cpp.is_active = true and cpp.valid_from <= current_date
-          ${productIds ? "and p.id = any($2::uuid[])" : ""}
-        order by lower(p.name)`,
-      productIds ? [contactId, productIds] : [contactId],
-    );
-    return result.rows;
+              (select extract(epoch from i.updated_at)::bigint::text from product_images i where i.company_id = p.company_id and i.product_id = p.id) "imageVersion"`,
+      productIds);
   }
 
   private catalogItem(row: CatalogRow): CatalogItem {
@@ -355,9 +348,9 @@ export class PortalService {
       name: row.name,
       orderUnit,
       unitLabel: label,
-      pricePerKg: rules.priceOnRequest || kgPerUnit === null ? null : trimPrice(Number(row.price)),
+      pricePerKg: rules.priceOnRequest || kgPerUnit === null || row.price === null ? null : trimPrice(Number(row.price)),
       kgPerUnit,
-      price: rules.priceOnRequest ? null : trimPrice(Number(row.price) * factor),
+      price: rules.priceOnRequest || row.price === null ? null : trimPrice(Number(row.price) * factor),
       priceOnRequest: rules.priceOnRequest,
       unavailable: row.unavailable,
       imageVersion: row.imageVersion ? Number(row.imageVersion) : null,
@@ -555,16 +548,28 @@ export class PortalService {
   }
 
   /** Productos que se ofrecen en el portal (tienen precio para algún cliente) y si están marcados como agotados. */
-  async availability(identity: SessionIdentity): Promise<Array<{ productId: string; name: string; unavailable: boolean; hasImage: boolean }>> {
-    return withTenantTransaction(this.pool, identity, async (client) => (await client.query<{ productId: string; name: string; unavailable: boolean; hasImage: boolean }>(
+  async availability(identity: SessionIdentity): Promise<Array<{ productId: string; name: string; unavailable: boolean; hidden: boolean; hasImage: boolean }>> {
+    return withTenantTransaction(this.pool, identity, async (client) => (await client.query<{ productId: string; name: string; unavailable: boolean; hidden: boolean; hasImage: boolean; priced: boolean }>(
       `select p.id "productId", p.name,
               exists(select 1 from portal_unavailable u where u.company_id = p.company_id and u.product_id = p.id) unavailable,
-              exists(select 1 from product_images i where i.company_id = p.company_id and i.product_id = p.id) "hasImage"
+              exists(select 1 from portal_hidden_products h where h.company_id = p.company_id and h.product_id = p.id) hidden,
+              exists(select 1 from product_images i where i.company_id = p.company_id and i.product_id = p.id) "hasImage",
+              exists(select 1 from contact_product_prices cpp where cpp.company_id = p.company_id and cpp.product_id = p.id and cpp.is_active = true) priced
          from products p
         where p.is_active = true
-          and exists(select 1 from contact_product_prices cpp where cpp.company_id = p.company_id and cpp.product_id = p.id and cpp.is_active = true)
         order by lower(p.name)`,
-    )).rows);
+    )).rows
+      // Se listan los que algún cliente puede ver: las patatas con precio asignado y todo lo «a consultar».
+      .filter((row) => row.priced || productRules(row.name).priceOnRequest)
+      .map(({ priced: _priced, ...row }) => row));
+  }
+
+  async setVisibility(identity: SessionIdentity, productId: string, visible: boolean): Promise<void> {
+    await withTenantTransaction(this.pool, identity, async (client) => {
+      if (!(await client.query("select 1 from products where id = $1", [productId])).rowCount) throw new HttpError("not_found", 404);
+      if (visible) await client.query("delete from portal_hidden_products where product_id = $1", [productId]);
+      else await client.query("insert into portal_hidden_products(company_id, product_id) values ($1, $2) on conflict do nothing", [identity.companyId, productId]);
+    });
   }
 
   async setAvailability(identity: SessionIdentity, productId: string, available: boolean): Promise<void> {

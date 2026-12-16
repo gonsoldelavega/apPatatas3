@@ -114,7 +114,7 @@ before(async () => {
       [owner.companyId, c.rows[0]!.id, p.rows[0]!.id],
     );
     const unpriced = await client.query<{ id: string }>(
-      `insert into products(company_id,name,sku,unit,sale_price,tax_rate) values($1,'Producto sin precio','TEST-PT-U','kg',9,4) returning id`,
+      `insert into products(company_id,name,sku,unit,sale_price,tax_rate) values($1,'Patata sin precio asignado','TEST-PT-U','kg',9,4) returning id`,
       [owner.companyId],
     );
     unpricedId = unpriced.rows[0]!.id;
@@ -216,7 +216,7 @@ test("la sesión del portal no sirve para la app del equipo, ni al revés", asyn
 
 test("el catálogo solo trae los productos con precio para ese cliente; todo lo que no es patata va 'a consultar'", async () => {
   const catalog = await read(await portalCall("GET", "/portal/catalog", portalToken));
-  assert.equal(catalog.items.length, 3);
+  assert.equal(catalog.items.length, 3, "la patata sin precio asignado no sale");
   const patata = catalog.items.find((item: { productId: string }) => item.productId === productId);
   assert.equal(Number(patata.price), 1.45);
   assert.equal(Number(patata.pricePerKg), 1.45);
@@ -548,4 +548,26 @@ test("datos de pago: solo el maestro los guarda, el IBAN se valida y el cliente 
   assert.equal(info.bizumPhone, "600 000 000");
   assert.equal((await portalCall("GET", "/portal/payment-info")).status, 401);
   assert.equal((await read(await call("GET", "/portal-admin/payment-info", otherToken))).info, null, "otra empresa no ve nada");
+});
+
+test("catálogo: lo que no es patata sale sin precio asignado y el equipo puede ocultar productos", async () => {
+  const lechuga = await withTenantTransaction(api.pool, ownerIdentity, async (client) => (await client.query<{ id: string }>(
+    `insert into products(company_id,name,sku,unit,sale_price,tax_rate) values($1,'Lechuga romana','TEST-PT-L','unit',1,4) returning id`, [ownerIdentity.companyId])).rows[0]!.id);
+  const names = async () => (await read(await portalCall("GET", "/portal/catalog", portalToken))).items.map((i: { name: string }) => i.name);
+  assert.ok((await names()).includes("Lechuga romana"), "sin precio asignado, pero a consultar");
+  const item = (await read(await portalCall("GET", "/portal/catalog", portalToken))).items.find((i: { name: string }) => i.name === "Lechuga romana");
+  assert.equal(item.priceOnRequest, true);
+  assert.equal(item.price, null);
+  // Se puede pedir (sin precio) y entra en el pedido.
+  const date = (await read(await portalCall("GET", "/portal/me", portalToken))).minDateByLead["1"];
+  const ordered = await portalCall("POST", "/portal/orders", portalToken, { deliveryDate: date, deliveryFrom: "09:00", deliveryTo: "11:00", wantsInvoice: true, lines: [{ productId: lechuga, quantity: "2" }] });
+  assert.equal(ordered.status, 201);
+  // Ocultar: un socio puede; el producto desaparece del catálogo y ya no se puede pedir.
+  assert.equal((await call("PUT", `/portal-admin/products/${lechuga}/visibility`, partnerToken, { visible: false })).status, 200);
+  assert.ok(!(await names()).includes("Lechuga romana"));
+  assert.equal((await portalCall("POST", "/portal/orders", portalToken, { deliveryDate: date, deliveryFrom: "09:00", deliveryTo: "11:00", wantsInvoice: true, lines: [{ productId: lechuga, quantity: "1" }] })).status, 422);
+  const listed = (await read(await call("GET", "/portal-admin/availability", partnerToken))).items.find((i: { name: string }) => i.name === "Lechuga romana");
+  assert.equal(listed.hidden, true);
+  assert.equal((await call("PUT", `/portal-admin/products/${lechuga}/visibility`, partnerToken, { visible: true })).status, 200);
+  assert.ok((await names()).includes("Lechuga romana"));
 });

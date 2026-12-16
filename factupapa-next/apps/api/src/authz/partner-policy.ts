@@ -165,7 +165,7 @@ const rules: Rule[] = [
   { methods: GET, pattern: /^\/portal-admin\/incidents\/count$/, decide: () => plain },
   { methods: GET, pattern: new RegExp(`^/portal-admin/incidents/${UUID}/photo$`), decide: () => plain },
   { methods: ["POST"], pattern: new RegExp(`^/portal-admin/incidents/${UUID}/resolve$`), decide: () => plain },
-  { methods: ["PUT"], pattern: new RegExp(`^/portal-admin/products/${UUID}/availability$`), decide: () => plain },
+  { methods: ["PUT"], pattern: new RegExp(`^/portal-admin/products/${UUID}/(?:availability|visibility)$`), decide: () => plain },
   { methods: ["PUT", "DELETE"], pattern: new RegExp(`^/portal-admin/products/${UUID}/image$`), decide: () => plain },
   // ── Catálogo en SOLO LECTURA (para poder elegir cliente y producto) ─────────
   { methods: GET, pattern: /^\/contacts$/, decide: () => plain },
