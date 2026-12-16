@@ -214,7 +214,7 @@ test("la sesión del portal no sirve para la app del equipo, ni al revés", asyn
   assert.equal((await portalCall("GET", "/portal/me", ownerToken)).status, 401);
 });
 
-test("el catálogo solo trae los productos con precio para ese cliente; la verdura sin ajo/cebolla/patata va 'a consultar'", async () => {
+test("el catálogo solo trae los productos con precio para ese cliente; todo lo que no es patata va 'a consultar'", async () => {
   const catalog = await read(await portalCall("GET", "/portal/catalog", portalToken));
   assert.equal(catalog.items.length, 3);
   const patata = catalog.items.find((item: { productId: string }) => item.productId === productId);
@@ -228,7 +228,8 @@ test("el catálogo solo trae los productos con precio para ese cliente; la verdu
   assert.equal(zanahoria.pricePerKg, null);
   const ajo = catalog.items.find((item: { productId: string }) => item.productId === garlicId);
   assert.equal(ajo.leadDays, 2, "ajo pelado: 48 h");
-  assert.equal(ajo.priceOnRequest, false);
+  assert.equal(ajo.priceOnRequest, true, "el ajo también se pide a consultar");
+  assert.equal(ajo.price, null);
   const me = await read(await portalCall("GET", "/portal/me", portalToken));
   assert.equal(me.cutoffTime, "18:00");
   assert.equal(me.credentialsChanged, false);

@@ -37,14 +37,17 @@ test("la antelación de 48 h retrasa la primera fecha un día más", () => {
   assert.equal(orderWindow(new Date("2026-12-12T18:00:00Z"), "18:00", 2).minDate, "2026-12-15");
 });
 
-test("reglas por producto: solo patata, ajo y cebolla llevan precio; ajo/cebolla pelados, 48 h", () => {
-  assert.deepEqual(productRules("Patata agria 2,5 kg"), { priceOnRequest: false, leadDays: 1 });
-  assert.deepEqual(productRules("Ajo pelado"), { priceOnRequest: false, leadDays: 2 });
-  assert.deepEqual(productRules("CEBOLLA PELADA"), { priceOnRequest: false, leadDays: 2 });
-  assert.deepEqual(productRules("Cebollas peladas 5 kg"), { priceOnRequest: false, leadDays: 2 });
-  assert.deepEqual(productRules("Cebolla sin pelar"), { priceOnRequest: false, leadDays: 1 });
-  assert.deepEqual(productRules("Zanahoria"), { priceOnRequest: true, leadDays: 1 });
-  assert.deepEqual(productRules("Pimiento verde"), { priceOnRequest: true, leadDays: 1 });
+test("reglas por producto: solo la patata lleva precio; lo demás se pide 'a consultar'; ajo/cebolla pelados, 48 h", () => {
+  for (const name of ["Patata agria 2,5 kg", "Agria", "AGRIA lavada 25 kg", "Monalisa", "Mona Lisa 25 kg", "Kennebec", "Red Pontiac", "Patatas cortadas panadera", "Bastón 12 mm con piel", "Gajo con piel", "Bravas"]) {
+    assert.deepEqual(productRules(name), { priceOnRequest: false, leadDays: 1 }, name);
+  }
+  for (const name of ["Ajo", "Cebolla", "Lechuga", "Limones", "Col", "Zanahoria", "Pimiento verde"]) {
+    assert.equal(productRules(name).priceOnRequest, true, name);
+  }
+  assert.deepEqual(productRules("Ajo pelado"), { priceOnRequest: true, leadDays: 2 });
+  assert.deepEqual(productRules("CEBOLLA PELADA"), { priceOnRequest: true, leadDays: 2 });
+  assert.deepEqual(productRules("Cebollas peladas 5 kg"), { priceOnRequest: true, leadDays: 2 });
+  assert.deepEqual(productRules("Cebolla sin pelar"), { priceOnRequest: true, leadDays: 1 });
 });
 
 test("horario libre: de/hasta con mínimo de 15 min y dentro del reparto", () => {

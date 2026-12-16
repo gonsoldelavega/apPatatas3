@@ -2,7 +2,7 @@
 const normalize = (value: string): string => value.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
 export interface ProductRules {
-  /** Verdura que no es patata, ajo ni cebolla: el precio cambia a diario, se pide "a consultar". */
+  /** Todo lo que no es patata (ajo, cebolla, lechuga, limones, col…): el precio cambia a diario, se pide "a consultar". */
   priceOnRequest: boolean;
   /** Días mínimos de antelación para la entrega (1 = a partir de mañana). */
   leadDays: number;
@@ -10,9 +10,12 @@ export interface ProductRules {
 
 export const PEELED_LEAD_DAYS = 2;
 
+/** Patata, por la palabra o por su variedad/formato habitual (una «Agria» es patata aunque no ponga «patata»). */
+const POTATO = /\b(patatas?|agrias?|mona ?lisas?|kennebec|spunta|pontiac|jaerla|caesar|baston(?:es)?|gajos?|panaderas?|bravas?)\b/;
+
 export function productRules(name: string): ProductRules {
   const text = normalize(name);
-  const core = /\b(patata|patatas|ajo|ajos|cebolla|cebollas)\b/.test(text);
+  const core = POTATO.test(text);
   const peeledAllium = /\b(ajo|ajos|cebolla|cebollas)\b/.test(text) && /\bpelad[oa]s?\b/.test(text);
   return { priceOnRequest: !core, leadDays: peeledAllium ? PEELED_LEAD_DAYS : 1 };
 }
