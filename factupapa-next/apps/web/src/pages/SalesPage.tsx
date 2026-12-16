@@ -129,6 +129,7 @@ export function SalesPage() {
   const [contactId, setContactId] = useState("");
   const [status, setStatus] = useState("");
   const [paymentStatus, setPaymentStatus] = useState("");
+  const [notePaid, setNotePaid] = useState("");
   const [search, setSearch] = useState("");
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -206,6 +207,7 @@ export function SalesPage() {
     contactId,
     status,
     paymentStatus: tab === "invoice" ? paymentStatus : "",
+    paid: tab === "delivery" ? notePaid : "",
     search,
     ...periodRange(period),
   };
@@ -371,6 +373,26 @@ export function SalesPage() {
         </div>
       )}
 
+      {tab === "delivery" && (
+        <div className="sales-quick-filters" aria-label="Filtro de cobro de albaranes">
+          {[
+            ["", "Todos"],
+            ["false", "Sin cobrar"],
+            ["true", "Cobrados"],
+          ].map(([value, label]) => (
+            <button
+              type="button"
+              key={value || "all"}
+              className={notePaid === value ? "active" : ""}
+              aria-pressed={notePaid === value}
+              onClick={() => setNotePaid(value)}
+            >
+              {label === "Todos" ? "Cobro: todos" : label}
+            </button>
+          ))}
+        </div>
+      )}
+
       <section className="sales-filter-shell" aria-label="Filtros de facturas">
         <Field
           label="Buscar"
@@ -397,6 +419,13 @@ export function SalesPage() {
               <option value="invoiced">Facturado</option>
               <option value="cancelled">Cancelado</option>
             </SelectField>
+            {tab === "delivery" && (
+              <SelectField label="Cobro" value={notePaid} onChange={(event) => setNotePaid(event.target.value)}>
+                <option value="">Todos</option>
+                <option value="false">Sin cobrar</option>
+                <option value="true">Cobrados</option>
+              </SelectField>
+            )}
             {tab === "invoice" && (
               <SelectField
                 label="Cobro"

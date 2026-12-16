@@ -410,6 +410,21 @@ test("el socio puede registrar el cobro de una factura emitida, pero no borrarlo
   assert.equal((await call("DELETE", `/payments/${payment.id}`, masterToken)).status, 204, "el maestro sí");
 });
 
+test("albaranes: el filtro de cobro separa sin cobrar y cobrados", async () => {
+  const ids = async (paid: string) => (await json<{ items: Array<{ id: string }> }>(await call("GET", `/delivery-notes?paid=${paid}&pageSize=100`, masterToken))).items.map((n) => n.id);
+  assert.ok((await ids("false")).includes(newNoteId), "emitido y sin cobrar");
+  assert.ok(!(await ids("true")).includes(newNoteId));
+  const marked = await call("POST", `/delivery-notes/${newNoteId}/paid`, masterToken, { paid: true, side: "side_a" });
+  assert.equal(marked.status, 200);
+  assert.ok((await ids("true")).includes(newNoteId), "ya cobrado");
+  assert.ok(!(await ids("false")).includes(newNoteId));
+  const all = (await json<{ items: Array<{ id: string }> }>(await call("GET", "/delivery-notes?pageSize=100", masterToken))).items.map((n) => n.id);
+  assert.ok(all.includes(newNoteId), "sin filtro salen todos");
+  // Un socio también puede filtrar (solo ve desde noviembre).
+  assert.equal((await call("GET", "/delivery-notes?paid=false", partnerToken)).status, 200);
+  await call("POST", `/delivery-notes/${newNoteId}/paid`, masterToken, { paid: false });
+});
+
 test("el maestro sigue viéndolo todo y modificándolo todo", async () => {
   const invoices = await json<{ items: Array<{ id: string }> }>(await call("GET", "/invoices?pageSize=100", masterToken));
   assert.ok(invoices.items.some((item) => item.id === oldInvoiceId));

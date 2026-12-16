@@ -6,6 +6,12 @@ import type {
   DeliveryCreate,
   DeliveryPatch,
 } from "./types.js";
+/** Un albarán está cobrado si tiene cobro propio o si una factura emitida que lo incluye ya está pagada (misma regla que el sello PAGADO del PDF). */
+const NOTE_PAID_SQL = `(exists(select 1 from delivery_note_payments dnp where dnp.delivery_note_id=delivery_notes.id)
+  or exists(select 1 from invoice_delivery_notes idn join invoices i on i.id=idn.invoice_id
+     where idn.delivery_note_id=delivery_notes.id and i.status='issued' and i.total>0
+       and coalesce((select sum(pay.amount) from payments pay where pay.invoice_id=i.id),0)+0.01>=i.total))`;
+
 const noteProjection = `id, contact_id as "contactId", number, series, issue_date::text as "issueDate", status, notes, subtotal, tax_total as "taxTotal", total, created_at as "createdAt", updated_at as "updatedAt", issued_at as "issuedAt", cancelled_at as "cancelledAt", public.member_display_name(created_by_user_id) as "createdByName", (select dnp.paid_at from delivery_note_payments dnp where dnp.delivery_note_id=delivery_notes.id) as "paidAt", (select public.member_display_name(dnp.paid_by_user_id) from delivery_note_payments dnp where dnp.delivery_note_id=delivery_notes.id) as "paidByName"`;
 const lineProjection = `id, product_id as "productId", description, (select p.document_name from products p where p.id = product_id) as "documentName", quantity, unit, unit_price as "unitPrice", tax_rate as "taxRate", line_subtotal as "lineSubtotal", line_tax as "lineTax", line_total as "lineTotal", position`;
 export class DeliveryNoteRepository {
@@ -98,6 +104,10 @@ export class DeliveryNoteRepository {
     }
     const pending = url.searchParams.get("pendingInvoice");
     if (pending === "true") conditions.push("status='issued'");
+    // Cobro: "false" = emitidos/facturados sin cobrar; "true" = cobrados.
+    const paid = url.searchParams.get("paid");
+    if (paid === "false") conditions.push(`status in ('issued','invoiced') and not ${NOTE_PAID_SQL}`);
+    else if (paid === "true") conditions.push(`status in ('issued','invoiced') and ${NOTE_PAID_SQL}`);
     const search = url.searchParams.get("search");
     if (search) {
       values.push(`%${search}%`);
