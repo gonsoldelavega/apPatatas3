@@ -316,7 +316,7 @@ export function DashboardPage() {
             </div>
           </div>
           <div className="balance-card__main">
-            <small className="balance-card__label">Balance real · facturas y albaranes</small>
+            <small className="balance-card__label">Resultado de {monthLabel(selectedMonth)} · balance real</small>
             <strong className={`balance-card__amount ${result >= 0 ? "is-positive" : "is-negative"}`}>
               {data ? <AnimatedMoney value={data.finance.balanceWithDeliveryNotes} /> : "—"}
             </strong>
