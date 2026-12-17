@@ -184,7 +184,8 @@ validate_runtime_ports
 
 test "${PUBLIC_HOST}" = "${public_host}"
 test "${PUBLIC_BIND_ADDRESS}" = "0.0.0.0"
-test "${CORS_ALLOWED_ORIGINS}" = "${public_origin}"
+test "${CORS_ALLOWED_ORIGINS}" = "${public_origin},${portal_origin}"
+test "${PORTAL_HOST}" = "${portal_host}"
 test "${AUTH_COOKIE_SECURE}" = "true"
 test "${AUTH_COOKIE_PATH}" = "/api/auth"
 test "${WEB_API_BASE_URL}" = "/api"
