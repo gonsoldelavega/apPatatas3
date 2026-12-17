@@ -61,8 +61,22 @@ function ProductPhoto({ product }: { product: PortalProduct }) {
     gcTime: Infinity,
     retry: false,
   });
+  const [zoom, setZoom] = useState(false);
   if (!image.data) return null;
-  return <img className="portal-photo" src={image.data} alt={product.name} loading="lazy" width={52} height={52} />;
+  return (
+    <>
+      <button type="button" className="portal-photo-btn" onClick={() => setZoom(true)} aria-label={`Ver foto de ${product.name} más grande`}>
+        <img className="portal-photo" src={image.data} alt="" loading="lazy" width={64} height={64} />
+      </button>
+      {zoom && (
+        <div className="portal-zoom" role="dialog" aria-label={product.name} onClick={() => setZoom(false)}>
+          <img src={image.data} alt={product.name} />
+          <strong>{product.name}</strong>
+          <span>Toca para cerrar</span>
+        </div>
+      )}
+    </>
+  );
 }
 
 function OrderForm({ me, products, quantities, setQuantities, onSent, onRepeat }: {

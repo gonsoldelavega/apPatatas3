@@ -7,7 +7,7 @@ import { DELIVERERS, type Deliverer } from "../api/workspace";
 import { askText } from "../ui/dialogs";
 import { useToast } from "../ui/ToastProvider";
 import { formatMoney } from "../utils/format";
-import { resizeToJpegBase64 } from "../utils/imageResize";
+import { resizeToSquareJpegBase64 } from "../utils/imageResize";
 
 const dayText = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" });
 
@@ -178,7 +178,7 @@ export function PortalAvailability() {
     onError: () => toast.show("No se pudo cambiar."),
   });
   const photo = useMutation({
-    mutationFn: async ({ productId, file }: { productId: string; file: File }) => portalAdminApi.setImage(productId, await resizeToJpegBase64(file)),
+    mutationFn: async ({ productId, file }: { productId: string; file: File }) => portalAdminApi.setImage(productId, await resizeToSquareJpegBase64(file)),
     onSuccess: () => { toast.show("Foto guardada."); return queryClient.invalidateQueries({ queryKey: ["portalAdmin", "availability"] }); },
     onError: () => toast.show("No se pudo subir la foto. Prueba con otra."),
   });
