@@ -41,12 +41,13 @@ describe("consumo semanal", () => {
     expect(view.averageWeeks).toBe(2);
   });
 
-  it("la media puede contar las semanas sin pedido", () => {
-    const rows = [sale({ date: "2026-12-01", qty: 125 }), sale({ date: "2026-12-08", qty: 175 })];
+  it("la media cuenta desde la primera semana con pedido, incluidas las vacías de en medio", () => {
+    const rows = [sale({ date: "2026-12-01", qty: 125 }), sale({ date: "2026-12-15", qty: 100 })];
+    // semanas: 23-nov (0, antes de empezar), 30-nov (50), 7-dic (0 vacía), 14-dic (en curso, no cuenta)
     const view = weeklyVolume(data(rows), { client: "", unit: "bags", weeks: 4, includeEmpty: true }, today);
-    // semanas completas: 23-nov (0), 30-nov (50), 7-dic (70) → 40
-    expect(view.average).toBe(40);
-    expect(weeklyVolume(data(rows), { client: "", unit: "bags", weeks: 4, includeEmpty: false }, today).average).toBe(60);
+    expect(view.average).toBe(25);
+    expect(view.averageWeeks).toBe(2);
+    expect(weeklyVolume(data(rows), { client: "", unit: "bags", weeks: 4, includeEmpty: false }, today).average).toBe(50);
   });
 
   it("filtra por cliente y permite kilos", () => {

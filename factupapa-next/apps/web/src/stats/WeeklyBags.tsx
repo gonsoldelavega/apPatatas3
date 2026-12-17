@@ -24,7 +24,8 @@ export function WeeklyBags({ data }: { data: WeeklyData }) {
   const [client, setClient] = useState("");
   const [unit, setUnit] = useState<VolumeUnit>("bags");
   const [weeks, setWeeks] = useState(12);
-  const [includeEmpty, setIncludeEmpty] = useState(false);
+  const [onlyWithOrders, setOnlyWithOrders] = useState(false);
+  const includeEmpty = !onlyWithOrders;
   const label = unit === "bags" ? "bolsas" : "kg";
 
   const view = useMemo(() => {
@@ -77,7 +78,7 @@ export function WeeklyBags({ data }: { data: WeeklyData }) {
         <>
           <p className="stats-weekly-avg">
             <strong>{clientName}</strong>: media de <b>{fmt(view.weekly.average)}</b> por semana
-            <small> ({view.weekly.averageWeeks} {view.weekly.averageWeeks === 1 ? "semana" : "semanas"}{includeEmpty ? " contando las vacías" : " con pedido"})</small>
+            <small> ({view.weekly.averageWeeks} {view.weekly.averageWeeks === 1 ? "semana" : "semanas"}{includeEmpty ? " desde su primer pedido, contando las vacías" : " con pedido"})</small>
           </p>
           <div className="stats-chart" style={{ height: 290 }}>
             <ResponsiveContainer>
@@ -106,7 +107,7 @@ export function WeeklyBags({ data }: { data: WeeklyData }) {
       )}
 
       <label className="stats-check">
-        <input type="checkbox" checked={includeEmpty} onChange={(event) => setIncludeEmpty(event.target.checked)} /> Contar también las semanas sin pedido en la media
+        <input type="checkbox" checked={onlyWithOrders} onChange={(event) => setOnlyWithOrders(event.target.checked)} /> Media solo de las semanas en que pidió (ignorar las vacías)
       </label>
 
       {view.clients.length > 0 && (

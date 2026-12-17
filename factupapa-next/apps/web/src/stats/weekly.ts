@@ -41,7 +41,7 @@ export interface WeeklyOptions {
   unit: VolumeUnit;
   /** Número de semanas hacia atrás (incluida la actual). */
   weeks: number;
-  /** Si cuenta las semanas sin pedido en la media. */
+  /** true: media desde su primera semana con pedido (cuenta las vacías); false: solo semanas con pedido. */
   includeEmpty: boolean;
 }
 export interface WeeklyBar {
@@ -67,11 +67,18 @@ export interface WeeklyView {
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
+/**
+ * Media semanal. Por defecto (`includeEmpty`) cuenta desde la primera semana con pedido hasta la última completa,
+ * incluidas las semanas intermedias sin pedido: así un cliente que pide a ratos no sale inflado. Sin `includeEmpty`
+ * solo cuenta las semanas en las que pidió.
+ */
 export function averageOf(bars: WeeklyBar[], includeEmpty: boolean): { average: number; weeks: number } {
   const done = bars.filter((bar) => !bar.current);
-  const counted = includeEmpty ? done : done.filter((bar) => bar.total > 0);
+  const first = bars.findIndex((bar) => bar.total > 0);
+  const since = first < 0 ? [] : done.filter((_, index) => index >= first);
+  const counted = includeEmpty ? since : done.filter((bar) => bar.total > 0);
   // Sin ninguna semana completa con datos se usa la semana en curso para no dejar la media vacía.
-  const pool = counted.length > 0 ? counted : includeEmpty ? done : bars.filter((bar) => bar.total > 0);
+  const pool = counted.length > 0 ? counted : bars.filter((bar) => bar.total > 0);
   if (pool.length === 0) return { average: 0, weeks: 0 };
   return { average: pool.reduce((sum, bar) => sum + bar.total, 0) / pool.length, weeks: pool.length };
 }
