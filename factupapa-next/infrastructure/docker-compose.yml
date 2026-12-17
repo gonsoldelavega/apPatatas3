@@ -205,6 +205,7 @@ services:
     restart: unless-stopped
     environment:
       PUBLIC_HOST: ${PUBLIC_HOST:-localhost}
+      PORTAL_HOST: ${PORTAL_HOST:-portal.localhost}
     ports:
       - "${PUBLIC_BIND_ADDRESS:-127.0.0.1}:80:80"
       - "${PUBLIC_BIND_ADDRESS:-127.0.0.1}:443:443"

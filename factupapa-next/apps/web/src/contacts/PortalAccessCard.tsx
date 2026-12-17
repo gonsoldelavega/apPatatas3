@@ -4,6 +4,13 @@ import { portalAdminApi, type PortalAccount } from "../api/portalAdmin";
 import { askConfirm } from "../ui/dialogs";
 import { useToast } from "../ui/ToastProvider";
 
+/** Dirección corta para clientes; en local o pruebas se usa la del propio navegador. */
+const PORTAL_PUBLIC_ORIGIN = "https://pedidos.origenpatatas.com";
+function portalOrigin(): string {
+  const host = window.location.hostname;
+  return host === "localhost" || host === "127.0.0.1" ? window.location.origin : PORTAL_PUBLIC_ORIGIN;
+}
+
 /** Acceso del cliente al portal de pedidos (solo maestro). La contraseña solo se ve al crearla o restablecerla. */
 export function PortalAccessCard({ contactId, contactName }: { contactId: string; contactName: string }) {
   const queryClient = useQueryClient();
@@ -21,7 +28,7 @@ export function PortalAccessCard({ contactId, contactName }: { contactId: string
     onError: () => toast.show("No se pudo guardar."),
   });
   const current = account.data?.account ?? null;
-  const link = `${window.location.origin}/pedir`;
+  const link = `${portalOrigin()}/pedir`;
   const message = revealed
     ? `Hola ${contactName}, ya puedes hacer tus pedidos desde aquí:\n${link}\nUsuario: ${revealed.username}\nContraseña: ${revealed.password}\nGuárdala en un lugar seguro.`
     : "";

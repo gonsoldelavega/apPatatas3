@@ -12,3 +12,31 @@
 
   reverse_proxy web:4173
 }
+
+# Dirección corta para clientes: solo sirve el portal de pedidos (/pedir) y su API (/api/portal/*).
+# El resto de la API (equipo, facturación…) NO es alcanzable desde esta dirección.
+{$PORTAL_HOST:portal.localhost} {
+  encode zstd gzip
+
+  header {
+    Strict-Transport-Security "max-age=31536000"
+    -Server
+  }
+
+  handle /api/portal/* {
+    uri strip_prefix /api
+    reverse_proxy api:4100
+  }
+
+  handle /api/* {
+    respond "No encontrado" 404
+  }
+
+  handle / {
+    redir * /pedir 302
+  }
+
+  handle {
+    reverse_proxy web:4173
+  }
+}
