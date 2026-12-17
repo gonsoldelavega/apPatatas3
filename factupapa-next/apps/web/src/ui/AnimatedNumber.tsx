@@ -36,5 +36,5 @@ export function useCountUp(target: number, durationMs = 700): number {
 
 export function AnimatedMoney({ value }: { value: string }) {
   const n = useCountUp(Number(value));
-  return <span className="count-up">{formatMoney(Number.isFinite(n) ? n.toFixed(2) : value)}</span>;
+  return <>{formatMoney(Number.isFinite(n) ? n.toFixed(2) : value)}</>;
 }

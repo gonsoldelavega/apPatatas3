@@ -1,0 +1,55 @@
+/* Cajón del balance (Resumen). Va el último para ganar a las capas anteriores. */
+.dashboard-page .result-card.balance-card {
+  display: grid !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  gap: 18px !important;
+  padding: 18px 18px 16px !important;
+  border-radius: 26px;
+  background:
+    radial-gradient(circle at 92% 0%, rgb(96 165 250 / 28%), transparent 46%),
+    radial-gradient(circle at 0% 100%, rgb(244 215 138 / 10%), transparent 42%),
+    linear-gradient(150deg, #123a78 0%, #0c2a57 55%, #08203f 100%);
+  box-shadow: 0 22px 50px rgb(8 32 63 / 30%), inset 0 1px 0 rgb(255 255 255 / 10%);
+}
+.balance-card .balance-card__top { display: flex; }
+.balance-card .dashboard-month-nav { width: 100%; justify-content: space-between; }
+
+.balance-card__main { display: grid; gap: 6px; }
+.balance-card__label {
+  font-size: 0.72rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: rgb(255 255 255 / 62%);
+}
+.balance-card__amount {
+  font-size: clamp(2.5rem, 13vw, 3.4rem); line-height: 1; font-weight: 850; letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums; color: #fff;
+}
+.balance-card__amount.is-positive { color: #8ff0b8; }
+.balance-card__amount.is-negative { color: #ffb4b4; }
+.balance-card__legal {
+  display: inline-flex; align-items: center; gap: 8px; width: fit-content; margin-top: 4px;
+  padding: 6px 12px; border-radius: 999px; background: rgb(255 255 255 / 10%);
+  font-size: 0.82rem; font-weight: 600; color: rgb(255 255 255 / 78%);
+}
+.balance-card__legal b { color: #fff; font-variant-numeric: tabular-nums; }
+
+.balance-card__rows { display: grid; gap: 4px; padding: 6px 14px; border-radius: 18px; background: rgb(255 255 255 / 7%); border: 1px solid rgb(255 255 255 / 9%); }
+.balance-card__row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
+.balance-card__row span { display: flex; align-items: center; gap: 10px; font-size: 0.95rem; font-weight: 650; color: rgb(255 255 255 / 88%); }
+.balance-card__row span::before { content: ""; flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--dot); box-shadow: 0 0 0 4px color-mix(in srgb, var(--dot) 22%, transparent); }
+.balance-card__row span small { font-size: 0.72rem; font-weight: 600; color: rgb(255 255 255 / 52%); }
+.balance-card__row b { font-size: 1.12rem; font-weight: 800; color: #fff; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.balance-card__row--sales { --dot: #4ade80; }
+.balance-card__row--costs { --dot: #fb923c; }
+.balance-card__row--due { --dot: #facc15; border-top: 1px solid rgb(255 255 255 / 9%); }
+.balance-card__bar { position: relative; height: 22px; border-radius: 999px; overflow: hidden; background: rgb(74 222 128 / 28%); }
+.balance-card__bar i { position: absolute; inset: 0 auto 0 0; border-radius: 999px; background: linear-gradient(90deg, #fb923c, #f97316); transition: width 700ms cubic-bezier(0.22, 1, 0.36, 1); }
+.balance-card__bar small { position: relative; display: block; line-height: 22px; padding: 0 10px; font-size: 0.68rem; font-weight: 800; color: #fff; text-shadow: 0 1px 2px rgb(0 0 0 / 35%); }
+
+.dashboard-page .balance-card .result-card__breakdown { margin-top: 0; padding: 4px 14px; border-radius: 16px; background: rgb(255 255 255 / 6%); }
+.dashboard-page .balance-card .result-card__breakdown summary { min-height: 44px; font-size: 0.92rem; font-weight: 700; color: rgb(255 255 255 / 85%); list-style: none; justify-content: space-between; }
+.dashboard-page .balance-card .result-card__breakdown summary::-webkit-details-marker { display: none; }
+.dashboard-page .balance-card .result-card__breakdown summary::after { content: "▾"; transition: transform 200ms ease; }
+.dashboard-page .balance-card .result-card__breakdown[open] summary::after { transform: rotate(180deg); }
+.dashboard-page .balance-card .result-card__breakdown dl { font-size: 0.9rem; }
+.dashboard-page .balance-card .result-card__breakdown p { font-size: 0.78rem; }

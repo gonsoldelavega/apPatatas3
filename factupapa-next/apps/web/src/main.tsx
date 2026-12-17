@@ -32,6 +32,7 @@ import "./dialogs.css";
 import "./tablet-layout.css";
 import "./portal/portal.css";
 import "./motion.css";
+import "./balance-card.css";
 
 const queryClient = new QueryClient({
   defaultOptions: {

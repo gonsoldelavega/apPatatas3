@@ -282,18 +282,8 @@ export function DashboardPage() {
           </button>
         </div>
       ) : (
-        <section className="result-card" aria-busy={summary.isLoading}>
-          <div className="result-card__heading">
-            <div>
-              <span>Resultado de {monthLabel(selectedMonth)}</span>
-              <small className="result-card__kicker">Balance real · facturas y albaranes</small>
-              <strong className={result >= 0 ? "is-positive" : "is-negative"}>
-                {data ? <AnimatedMoney value={data.finance.balanceWithDeliveryNotes} /> : "—"}
-              </strong>
-              <small className="result-card__with-notes">
-                Legal, sin albaranes: <b>{data ? formatMoney(data.finance.balance) : "—"}</b>
-              </small>
-            </div>
+        <section className="result-card balance-card" aria-busy={summary.isLoading}>
+          <div className="balance-card__top">
             <div className="dashboard-month-nav" aria-label="Cambiar mes del resumen">
               <button
                 type="button"
@@ -325,11 +315,31 @@ export function DashboardPage() {
               </button>
             </div>
           </div>
-          <div className="result-card__metrics">
-            <div><span>Ventas (facturas + albaranes)</span><b>{data ? formatMoney(String(Number(data.finance.sales) + Number(data.finance.deliveryNotes))) : "—"}</b></div>
-            <div><span>Compras y gastos</span><b>{data ? formatMoney(String(Number(data.finance.purchases) + Number(data.finance.recurring))) : "—"}</b></div>
-            <div><span>Pendiente de cobro</span><b>{data ? formatMoney(data.finance.receivables) : "—"}</b></div>
+          <div className="balance-card__main">
+            <small className="balance-card__label">Balance real · facturas y albaranes</small>
+            <strong className={`balance-card__amount ${result >= 0 ? "is-positive" : "is-negative"}`}>
+              {data ? <AnimatedMoney value={data.finance.balanceWithDeliveryNotes} /> : "—"}
+            </strong>
+            <small className="balance-card__legal">
+              Legal, sin albaranes <b>{data ? formatMoney(data.finance.balance) : "—"}</b>
+            </small>
           </div>
+          {data && (() => {
+            const sales = Number(data.finance.sales) + Number(data.finance.deliveryNotes);
+            const costs = Number(data.finance.purchases) + Number(data.finance.recurring);
+            const ratio = sales > 0 ? Math.min(100, Math.round((costs / sales) * 100)) : costs > 0 ? 100 : 0;
+            return (
+              <div className="balance-card__rows">
+                <div className="balance-card__row balance-card__row--sales"><span>Ventas <small>facturas + albaranes</small></span><b>{formatMoney(String(sales))}</b></div>
+                <div className="balance-card__row balance-card__row--costs"><span>Compras y gastos</span><b>{formatMoney(String(costs))}</b></div>
+                <div className="balance-card__bar" role="img" aria-label={`Los gastos son el ${ratio}% de las ventas`}>
+                  <i style={{ width: `${ratio}%` }} />
+                  <small>Gastos = {ratio}% de lo vendido</small>
+                </div>
+                <div className="balance-card__row balance-card__row--due"><span>Pendiente de cobro</span><b>{formatMoney(data.finance.receivables)}</b></div>
+              </div>
+            );
+          })()}
           {data && (
             <details className="result-card__breakdown">
               <summary>Cómo sale este resultado</summary>
