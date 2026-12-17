@@ -119,6 +119,10 @@ export function createFinanceRoutes(
       json(response, 200, await finance.exploreStats(id));
       return true;
     }
+    if (url.pathname === "/stats/weekly-volume" && request.method === "GET") {
+      json(response, 200, await finance.weeklyVolume(id));
+      return true;
+    }
     if (url.pathname === "/stats/live" && request.method === "GET") {
       json(response, 200, await finance.liveStats(id));
       return true;

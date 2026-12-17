@@ -16,6 +16,7 @@ import {
   type Metric,
 } from "../stats/stats-helpers";
 import { StatsExplorer } from "../stats/StatsExplorer";
+import { WeeklyBags } from "../stats/WeeklyBags";
 import { EmptyState } from "../ui/EmptyState";
 import { LoadingScreen } from "../ui/LoadingScreen";
 import "../stats/stats.css";
@@ -227,8 +228,16 @@ function WeekView() {
   );
 }
 
+function BagsView() {
+  const query = useQuery({ queryKey: ["stats-weekly-volume"], queryFn: statsApi.weeklyVolume, staleTime: 60_000 });
+  if (query.isLoading) return <LoadingScreen label="Cargando consumo semanal" />;
+  if (query.isError || !query.data) return <EmptyState title="No se pudo cargar el consumo semanal" description="Inténtalo de nuevo en un momento." />;
+  if (query.data.sales.length === 0) return <EmptyState title="Todavía no hay datos" description="Aparecerán con los albaranes y facturas emitidas." />;
+  return <WeeklyBags data={query.data} />;
+}
+
 export function StatsPage() {
-  const [view, setView] = useState<"explore" | "week">("explore");
+  const [view, setView] = useState<"explore" | "week" | "bags">("explore");
   return (
     <div className="page stats-page">
       <header className="page-heading">
@@ -240,11 +249,14 @@ export function StatsPage() {
         <button type="button" aria-pressed={view === "explore"} onClick={() => setView("explore")}>
           Explorar
         </button>
+        <button type="button" aria-pressed={view === "bags"} onClick={() => setView("bags")}>
+          Bolsas por cliente
+        </button>
         <button type="button" aria-pressed={view === "week"} onClick={() => setView("week")}>
           Semana en directo
         </button>
       </div>
-      {view === "explore" ? <StatsExplorer /> : <WeekView />}
+      {view === "explore" ? <StatsExplorer /> : view === "bags" ? <BagsView /> : <WeekView />}
     </div>
   );
 }

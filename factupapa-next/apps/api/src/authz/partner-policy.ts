@@ -101,6 +101,8 @@ const rules: Rule[] = [
   { methods: GET, pattern: /^\/stock\/potato$/, decide: () => plain },
   // Estadísticas semanales (incluye márgenes estimados): el propietario decidió que las vean también los socios.
   { methods: GET, pattern: /^\/stats\/live$/, decide: () => plain },
+  // Consumo semanal por cliente: solo cantidades (kilos y bolsas), sin importes ni costes.
+  { methods: GET, pattern: /^\/stats\/weekly-volume$/, decide: () => plain },
   { methods: ["POST"], pattern: /^\/stock\/potato\/level$/, decide: () => plain },
   { methods: ["POST"], pattern: /^\/stock\/potato\/fridge$/, decide: () => plain },
   { methods: GET, pattern: /^\/stock\/fridge-lines$/, decide: () => plain },

@@ -151,6 +151,17 @@ function route(path: string, method: string, params: URLSearchParams, body: stri
     });
     return json({ from: "2026-11-01", to: "2026-12-10", sales, orders: [], purchases: [{ date: "2026-12-02", supplier: "Proveedor demo", base: 420 }] });
   }
+  if (path === "/stats/weekly-volume") {
+    const sales: Array<Record<string, unknown>> = [];
+    const monday = Date.UTC(2026, 11, 7);
+    for (let w = 0; w < 14; w += 1) {
+      const date = new Date(monday - w * 7 * 86_400_000 + 86_400_000).toISOString().slice(0, 10);
+      sales.push({ date, clientId: "demo-a", client: "Cabaresca", productKey: "p-baston", product: "Agria bastón 2,5 kg", unit: "kg", qty: (45 + (w % 4) * 6) * 2.5, perBag: 2.5 });
+      if (w % 3 !== 2) sales.push({ date, clientId: "demo-a", client: "Cabaresca", productKey: "p-bravas", product: "Agria bravas 2,5 kg", unit: "kg", qty: (8 + (w % 3) * 4) * 2.5, perBag: 2.5 });
+      if (w % 2 === 0) sales.push({ date, clientId: "demo-b", client: "Restaurante Demo", productKey: "p-baston", product: "Agria bastón 2,5 kg", unit: "kg", qty: (20 + w) * 2.5, perBag: 2.5 });
+    }
+    return json({ from: "2026-01-01", to: "2026-12-10", sales });
+  }
   if (path.match(/^\/finance\/customers\/[^/]+\/insights$/)) return json(demoCustomerInsights());
   if (path === "/stock/potato")
     return json({

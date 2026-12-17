@@ -87,3 +87,19 @@
 .stats-donut__legend li { display: inline-flex; align-items: center; gap: 5px; }
 .stats-donut__legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
 .stats-week { display: grid; gap: 14px; }
+
+/* Consumo semanal por cliente */
+.stats-weekly-avg { margin: 0; font-size: 1rem; }
+.stats-weekly-avg small { color: var(--muted); }
+.stats-check { display: flex; gap: 8px; align-items: center; min-height: 44px; font-size: 0.9rem; }
+.stats-check input { width: 20px; height: 20px; }
+.stats-weekly-table { display: grid; gap: 2px; }
+.stats-weekly-table__head, .stats-weekly-table__row { display: grid; grid-template-columns: minmax(0, 1.5fr) 1fr 1fr; gap: 8px; align-items: center; padding: 10px 8px; font: inherit; text-align: left; }
+.stats-weekly-table__head { color: var(--muted); font-size: 0.78rem; border-bottom: 1px solid var(--line); }
+.stats-weekly-table__row { min-height: 44px; border: 0; border-bottom: 1px solid var(--line); background: transparent; color: var(--ink); cursor: pointer; }
+.stats-weekly-table__row[aria-pressed="true"] { background: var(--surface-soft); font-weight: 600; }
+.stats-weekly-table__row span:first-child { overflow-wrap: anywhere; }
+.stats-weekly-table i { font-style: normal; font-size: 0.78rem; }
+.stats-weekly-table i.is-up { color: var(--positive); }
+.stats-weekly-table i.is-down { color: var(--error); }
+.stats-card .stats-chips--small { flex-wrap: wrap; overflow: visible; }

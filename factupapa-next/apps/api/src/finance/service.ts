@@ -1659,6 +1659,46 @@ export class FinanceService {
    * estadísticas en directo), pedidos por cliente y compras por proveedor. El filtrado y la agrupación se hacen en el
    * navegador para que los filtros respondan al instante. Ventana: mes actual y 14 anteriores.
    */
+  /**
+   * Consumo semanal: kilos vendidos por cliente, producto y día (solo cantidades, sin importes ni costes), para ver
+   * bolsas o kilos por semana. Mismas reglas de venta que las estadísticas (albaranes emitidos/facturados y facturas manuales).
+   */
+  async weeklyVolume(i: SessionIdentity) {
+    const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Madrid" });
+    const first = new Date(`${today}T00:00:00Z`);
+    first.setUTCDate(first.getUTCDate() - 7 * 53);
+    const from = first.toISOString().slice(0, 10);
+    return withTenantTransaction(this.pool, i, async (c) => {
+      const sales = (
+        await c.query(
+          `with lines as(
+             select il.product_id,il.description,il.quantity,il.unit,inv.issue_date,inv.contact_id
+               from invoice_lines il join invoices inv on inv.id=il.invoice_id and inv.status='issued' and inv.source_type='manual'
+             union all
+             select dl.product_id,dl.description,dl.quantity,dl.unit,d.issue_date,d.contact_id
+               from delivery_note_lines dl join delivery_notes d on d.id=dl.delivery_note_id and d.status in('issued','invoiced')
+           ),sale_lines as(
+             select to_char(x.issue_date,'YYYY-MM-DD') as sale_day,x.contact_id,x.product_id,coalesce(p.name,x.description) name,p.unit product_unit,
+               case when p.package_kind='bag' then p.units_per_package end per_bag,
+               case when p.id is null then null
+                    when x.unit=p.unit then x.quantity
+                    when x.unit='g' and p.unit='kg' then x.quantity/1000
+                    when x.unit='kg' and p.unit='g' then x.quantity*1000
+                    else null end qty
+             from lines x left join products p on p.id=x.product_id
+             where x.issue_date between $1::date and $2::date
+           )
+           select s.sale_day "date",s.contact_id::text "clientId",coalesce(nullif(ct.trade_name,''),ct.legal_name,'Sin cliente') client,
+             coalesce(s.product_id::text,'x:'||s.name) "productKey",s.name product,s.product_unit unit,
+             sum(s.qty)::float qty,max(s.per_bag)::float "perBag"
+           from sale_lines s left join contacts ct on ct.id=s.contact_id
+           group by 1,2,3,4,5,6`,
+          [from, today],
+        )
+      ).rows;
+      return { from, to: today, sales, generatedAt: new Date().toISOString() };
+    });
+  }
   async exploreStats(i: SessionIdentity) {
     const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Madrid" });
     const first = new Date(`${today.slice(0, 7)}-01T00:00:00Z`);

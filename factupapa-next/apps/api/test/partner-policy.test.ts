@@ -19,6 +19,7 @@ test("el socio puede usar lo necesario para el día a día", () => {
     ["GET", "/team/welcome"],
     ["GET", "/stock/potato"],
     ["GET", "/stats/live"],
+    ["GET", "/stats/weekly-volume"],
     ["PATCH", `/orders/${id}/lines/${id}`],
     ["POST", `/orders/${id}/reopen`],
     ["POST", `/orders/${id}/deliver`],
