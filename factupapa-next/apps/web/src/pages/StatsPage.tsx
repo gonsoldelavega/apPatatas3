@@ -256,7 +256,9 @@ export function StatsPage() {
           Semana en directo
         </button>
       </div>
-      {view === "explore" ? <StatsExplorer /> : view === "bags" ? <BagsView /> : <WeekView />}
+      <div key={view} className="view-swap">
+        {view === "explore" ? <StatsExplorer /> : view === "bags" ? <BagsView /> : <WeekView />}
+      </div>
     </div>
   );
 }

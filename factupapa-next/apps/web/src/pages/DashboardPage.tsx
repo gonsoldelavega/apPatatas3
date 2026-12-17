@@ -1,3 +1,4 @@
+import { AnimatedMoney } from "../ui/AnimatedNumber";
 import { PartnerWelcome, WorkspaceBlocks } from "../workspace/DashboardWorkspace";
 import { CustomerBoard } from "../workspace/CustomerBoard";
 import { PortalOrdersInbox } from "../workspace/PortalOrdersInbox";
@@ -287,7 +288,7 @@ export function DashboardPage() {
               <span>Resultado de {monthLabel(selectedMonth)}</span>
               <small className="result-card__kicker">Balance real · facturas y albaranes</small>
               <strong className={result >= 0 ? "is-positive" : "is-negative"}>
-                {data ? formatMoney(data.finance.balanceWithDeliveryNotes) : "—"}
+                {data ? <AnimatedMoney value={data.finance.balanceWithDeliveryNotes} /> : "—"}
               </strong>
               <small className="result-card__with-notes">
                 Legal, sin albaranes: <b>{data ? formatMoney(data.finance.balance) : "—"}</b>

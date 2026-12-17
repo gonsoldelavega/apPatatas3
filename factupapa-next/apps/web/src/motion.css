@@ -1,0 +1,49 @@
+/* Capa de movimiento: transiciones y micro-interacciones. Solo con movimiento permitido. */
+@media (prefers-reduced-motion: no-preference) {
+  /* Cambio de pestaña/vista: el contenido entra con fundido y ligero desplazamiento */
+  .view-swap { animation: view-swap-in 260ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+  @keyframes view-swap-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
+  /* Pulsación: respuesta táctil en botones y chips */
+  button:not(:disabled), .segmented button, [role="tab"], .app-dialog__button {
+    transition: transform 140ms ease, background-color 180ms ease, color 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+  }
+  button:not(:disabled):active, [role="tab"]:active { transform: scale(0.96); }
+
+  /* Listas: cada fila entra escalonada */
+  .task-list > li, .stagger-list > * { animation: view-swap-in 240ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+  .task-list > li:nth-child(2), .stagger-list > :nth-child(2) { animation-delay: 40ms; }
+  .task-list > li:nth-child(3), .stagger-list > :nth-child(3) { animation-delay: 80ms; }
+  .task-list > li:nth-child(4), .stagger-list > :nth-child(4) { animation-delay: 120ms; }
+  .task-list > li:nth-child(n + 5), .stagger-list > :nth-child(n + 5) { animation-delay: 160ms; }
+
+  /* Tarea hecha: casilla con rebote, anillo y tachado suave */
+  .task-check { position: relative; transition: background-color 200ms ease, border-color 200ms ease, transform 140ms ease; }
+  .task-row--done .task-check svg { animation: check-pop 360ms cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+  .task-row--done .task-check::after {
+    content: ""; position: absolute; inset: -2px; border: 2px solid var(--positive); border-radius: 12px;
+    animation: check-ring 520ms ease-out both; pointer-events: none;
+  }
+  .task-row__body strong { transition: color 250ms ease; }
+  .task-row--done .task-row__body strong { animation: strike-in 300ms ease both; }
+  @keyframes check-pop { 0% { transform: scale(0) rotate(-20deg); } 100% { transform: scale(1) rotate(0); } }
+  @keyframes check-ring { 0% { opacity: 0.8; transform: scale(1); } 100% { opacity: 0; transform: scale(1.6); } }
+  @keyframes strike-in { from { opacity: 0.4; } to { opacity: 1; } }
+
+  /* Ventanas: fondo que oscurece y panel que sube */
+  .app-dialog-backdrop { animation: dialog-fade 200ms ease both; }
+  .app-dialog { animation: dialog-rise 280ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+  @keyframes dialog-fade { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes dialog-rise { from { opacity: 0; transform: translateY(28px) scale(0.97); } to { opacity: 1; transform: none; } }
+  @media (max-width: 520px) {
+    .app-dialog-backdrop { align-items: end; }
+    .app-dialog { width: 100%; border-bottom-left-radius: 0; border-bottom-right-radius: 0; animation-name: sheet-rise; }
+    @keyframes sheet-rise { from { transform: translateY(100%); } to { transform: none; } }
+  }
+
+  /* Barras de progreso y cifras clave */
+  .result-card__metrics > div { animation: view-swap-in 320ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+  .result-card__metrics > div:nth-child(2) { animation-delay: 60ms; }
+  .result-card__metrics > div:nth-child(3) { animation-delay: 120ms; }
+}
+.count-up { font-variant-numeric: tabular-nums; }
