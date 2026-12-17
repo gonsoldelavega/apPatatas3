@@ -549,19 +549,15 @@ export class PortalService {
 
   /** Productos que se ofrecen en el portal (tienen precio para algún cliente) y si están marcados como agotados. */
   async availability(identity: SessionIdentity): Promise<Array<{ productId: string; name: string; unavailable: boolean; hidden: boolean; hasImage: boolean }>> {
-    return withTenantTransaction(this.pool, identity, async (client) => (await client.query<{ productId: string; name: string; unavailable: boolean; hidden: boolean; hasImage: boolean; priced: boolean }>(
+    return withTenantTransaction(this.pool, identity, async (client) => (await client.query<{ productId: string; name: string; unavailable: boolean; hidden: boolean; hasImage: boolean }>(
       `select p.id "productId", p.name,
               exists(select 1 from portal_unavailable u where u.company_id = p.company_id and u.product_id = p.id) unavailable,
               exists(select 1 from portal_hidden_products h where h.company_id = p.company_id and h.product_id = p.id) hidden,
-              exists(select 1 from product_images i where i.company_id = p.company_id and i.product_id = p.id) "hasImage",
-              exists(select 1 from contact_product_prices cpp where cpp.company_id = p.company_id and cpp.product_id = p.id and cpp.is_active = true) priced
+              exists(select 1 from product_images i where i.company_id = p.company_id and i.product_id = p.id) "hasImage"
          from products p
         where p.is_active = true
         order by lower(p.name)`,
-    )).rows
-      // Se listan los que algún cliente puede ver: las patatas con precio asignado y todo lo «a consultar».
-      .filter((row) => row.priced || productRules(row.name).priceOnRequest)
-      .map(({ priced: _priced, ...row }) => row));
+    )).rows);
   }
 
   async setVisibility(identity: SessionIdentity, productId: string, visible: boolean): Promise<void> {

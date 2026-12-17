@@ -453,6 +453,7 @@ test("fotos de producto: se validan los bytes, las sube el equipo y solo las ve 
   assert.equal((await portalCall("GET", `/portal/products/${productId}/image`)).status, 401);
   const avail = await read(await call("GET", "/portal-admin/availability", ownerToken));
   assert.equal(avail.items.find((item: { productId: string }) => item.productId === productId).hasImage, true);
+  assert.ok(avail.items.some((item: { name: string }) => item.name === "Patata sin precio asignado"), "el equipo ve también las patatas sin precio de cliente para poder ponerles foto");
   assert.equal((await call("DELETE", `/portal-admin/products/${productId}/image`, ownerToken)).status, 200);
   assert.equal((await portalCall("GET", `/portal/products/${productId}/image`, portalToken)).status, 404);
 });
