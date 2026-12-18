@@ -294,4 +294,38 @@ done
 test "${public_status}" = "200"
 test "$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' "${public_origin}/api/health")" = "200"
 test "$(docker ps -q --filter 'label=com.docker.compose.project=n8n')" = ""
+# Copia diaria de la base de datos (temporizador de systemd del usuario). Es opcional: si algo
+# falla aquí, el despliegue ya verificado no se da por fallido, pero se deja el aviso en el log.
+(
+  set -e
+  install -d -m 700 "${staging_root}/bin" "${HOME}/.config/systemd/user"
+  install -m 700 "${repository}/factupapa-next/scripts/backup-daily.sh" "${staging_root}/bin/backup-daily.sh"
+  cat > "${HOME}/.config/systemd/user/factupapa-backup.service" <<UNIT
+[Unit]
+Description=Copia diaria de la base de datos de FactuPapa Next
+
+[Service]
+Type=oneshot
+Environment=DOCKER_HOST=unix:///run/user/%U/docker.sock
+Environment=STAGING_ROOT=${staging_root}
+ExecStart=${staging_root}/bin/backup-daily.sh
+UNIT
+  cat > "${HOME}/.config/systemd/user/factupapa-backup.timer" <<UNIT
+[Unit]
+Description=Copia diaria de FactuPapa Next (03:30)
+
+[Timer]
+OnCalendar=*-*-* 03:30:00
+Persistent=true
+RandomizedDelaySec=300
+
+[Install]
+WantedBy=timers.target
+UNIT
+  export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+  systemctl --user daemon-reload
+  systemctl --user enable --now factupapa-backup.timer
+  "${staging_root}/bin/backup-daily.sh"
+) || echo "AVISO: no se pudo instalar o ejecutar la copia diaria; revisar backup-daily.sh" >&2
+
 echo "FactuPapa Next publicado en ${public_origin} con el SHA ${expected_sha}"

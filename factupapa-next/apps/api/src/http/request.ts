@@ -1,3 +1,4 @@
+import { isIP } from "node:net";
 import type { IncomingMessage } from "node:http";
 import { AuthError } from "../auth/service.js";
 import { HttpError } from "./errors.js";
@@ -49,4 +50,26 @@ export function requireUuid(value: string | undefined): string {
     throw new HttpError("not_found", 404);
   }
   return value.toLowerCase();
+}
+
+function isPrivatePeer(address: string): boolean {
+  const value = address.replace(/^::ffff:/i, "");
+  if (value === "::1" || value.startsWith("127.") || value.startsWith("10.") || value.startsWith("192.168.")) return true;
+  const second = Number(value.split(".")[1]);
+  if (value.startsWith("172.") && second >= 16 && second <= 31) return true;
+  return /^f[cd][0-9a-f]{2}:/i.test(value);
+}
+
+/**
+ * Dirección real del cliente. Detrás de Caddy (red privada de Docker) la conexión llega desde el proxy,
+ * así que se usa la última dirección de X-Forwarded-For, que añade el propio proxy. Si la conexión no
+ * viene de una red privada, esa cabecera la podría falsear cualquiera y se ignora.
+ */
+export function clientAddress(request: IncomingMessage): string {
+  const peer = request.socket.remoteAddress ?? "unknown";
+  if (!isPrivatePeer(peer)) return peer;
+  const header = request.headers["x-forwarded-for"];
+  const raw = Array.isArray(header) ? header.at(-1) : header;
+  const last = raw?.split(",").at(-1)?.trim();
+  return last && isIP(last) ? last : peer;
 }

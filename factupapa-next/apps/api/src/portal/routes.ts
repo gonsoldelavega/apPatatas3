@@ -2,7 +2,7 @@ import type { IncomingMessage } from "node:http";
 import type { AuthApplication } from "../auth/service.js";
 import { assertAllowedKeys } from "../domain/validation.js";
 import { HttpError } from "../http/errors.js";
-import { readJson, requireUuid } from "../http/request.js";
+import { clientAddress, readJson, requireUuid } from "../http/request.js";
 import type { RouteHandler } from "../http/router.js";
 import { json } from "../http/response.js";
 import { bearerToken } from "../http/request.js";
@@ -35,7 +35,7 @@ export function createPortalRoutes(service: PortalService, documents?: PortalDoc
       if (typeof body.username !== "string" || typeof body.password !== "string" || body.username.length > 60 || body.password.length > 128) {
         throw new HttpError("invalid_request", 400);
       }
-      return json(response, 200, await service.login(body.username.trim(), body.password, request.socket.remoteAddress ?? "unknown")), true;
+      return json(response, 200, await service.login(body.username.trim(), body.password, clientAddress(request))), true;
     }
 
     const token = portalToken(request);

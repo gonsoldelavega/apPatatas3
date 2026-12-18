@@ -69,6 +69,8 @@ export class AuthService implements AuthApplication {
     private readonly repository: AuthRepository,
     private readonly tokens: TokenService,
     private readonly rateLimiter: LoginRateLimiter,
+    private readonly ipLimiter: LoginRateLimiter,
+    private readonly accountLimiter: LoginRateLimiter,
     private readonly refreshTokenTtlMs: number,
     private readonly dummyPasswordHash: string,
   ) {}
@@ -88,6 +90,9 @@ export class AuthService implements AuthApplication {
         options.loginRateLimitMax,
         options.loginRateLimitWindowMs,
       ),
+      // Tope por IP (cualquier cuenta) y tope global por cuenta (ataque repartido entre muchas IP).
+      new LoginRateLimiter(options.loginRateLimitMax * 4, options.loginRateLimitWindowMs),
+      new LoginRateLimiter(options.loginRateLimitMax * 10, options.loginRateLimitWindowMs * 15),
       options.refreshTokenTtlDays * 86_400_000,
       await hashPassword("dummy-password-never-used"),
     );
@@ -125,7 +130,14 @@ export class AuthService implements AuthApplication {
     const auditEntityId = createHash("sha256")
       .update(normalizedEmail)
       .digest("hex");
-    if (!this.rateLimiter.consume(rateLimitKey)) {
+    // rateLimitKey es la IP real del cliente. Tres cubetas: IP+cuenta (el dueño no queda bloqueado
+    // por los intentos de otra IP), IP sola y cuenta sola con un techo alto.
+    const allowed = [
+      this.rateLimiter.consume(`${rateLimitKey}|${normalizedEmail}`),
+      this.ipLimiter.consume(rateLimitKey),
+      this.accountLimiter.consume(normalizedEmail),
+    ].every(Boolean);
+    if (!allowed) {
       await this.repository.recordLoginFailure(auditEntityId, "rate_limited");
       throw new AuthError("too_many_requests", 429);
     }
@@ -144,7 +156,7 @@ export class AuthService implements AuthApplication {
       throw new AuthError("invalid_credentials", 401);
     }
 
-    this.rateLimiter.reset(rateLimitKey);
+    this.rateLimiter.reset(`${rateLimitKey}|${normalizedEmail}`);
     return this.createSession(user);
   }
 

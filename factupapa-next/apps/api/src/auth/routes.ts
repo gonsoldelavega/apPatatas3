@@ -1,6 +1,6 @@
 import { AuthError, type AuthApplication, type AuthTokens } from "./service.js";
 import type { GoogleOAuthApplication } from "./google.js";
-import { bearerToken, readJson, requireString } from "../http/request.js";
+import { bearerToken, clientAddress, readJson, requireString } from "../http/request.js";
 import { json, noContent } from "../http/response.js";
 import type { RouteHandler } from "../http/router.js";
 
@@ -158,7 +158,7 @@ export function createAuthRoutes(
       const tokens = await auth.login(
         requireString(body, "email", 320),
         requireString(body, "password", 128),
-        request.socket.remoteAddress ?? "unknown",
+        clientAddress(request),
       );
       json(response, 200, publicTokens(tokens), {
         "set-cookie": refreshCookie(cookie, tokens.refreshToken),
