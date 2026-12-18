@@ -363,4 +363,38 @@ UNIT
   "${staging_root}/bin/vps-maintenance.sh"
 ) || echo "AVISO: no se pudo instalar o ejecutar el mantenimiento del VPS; revisar vps-maintenance.sh" >&2
 
+# Copia externa cifrada (04:00, tras la copia local de las 03:30). Sin configurar no hace nada:
+# se activa una vez con offsite-setup.sh (claves por teclado, nunca en el repositorio).
+(
+  set -e
+  install -d -m 700 "${staging_root}/bin" "${HOME}/.config/systemd/user" "${HOME}/.config/factupapa"
+  install -m 700 "${repository}/factupapa-next/scripts/backup-offsite.sh" "${staging_root}/bin/backup-offsite.sh"
+  install -m 700 "${repository}/factupapa-next/scripts/offsite-setup.sh" "${staging_root}/bin/offsite-setup.sh"
+  cat > "${HOME}/.config/systemd/user/factupapa-offsite.service" <<UNIT
+[Unit]
+Description=Copia externa cifrada de FactuPapa Next
+
+[Service]
+Type=oneshot
+Environment=DOCKER_HOST=unix:///run/user/%U/docker.sock
+Environment=STAGING_ROOT=${staging_root}
+ExecStart=${staging_root}/bin/backup-offsite.sh
+UNIT
+  cat > "${HOME}/.config/systemd/user/factupapa-offsite.timer" <<UNIT
+[Unit]
+Description=Copia externa diaria de FactuPapa Next (04:00)
+
+[Timer]
+OnCalendar=*-*-* 04:00:00
+Persistent=true
+RandomizedDelaySec=300
+
+[Install]
+WantedBy=timers.target
+UNIT
+  export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+  systemctl --user daemon-reload
+  systemctl --user enable --now factupapa-offsite.timer
+) || echo "AVISO: no se pudo instalar la copia externa; revisar backup-offsite.sh" >&2
+
 echo "FactuPapa Next publicado en ${public_origin} con el SHA ${expected_sha}"
