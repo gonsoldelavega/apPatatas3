@@ -328,4 +328,39 @@ UNIT
   "${staging_root}/bin/backup-daily.sh"
 ) || echo "AVISO: no se pudo instalar o ejecutar la copia diaria; revisar backup-daily.sh" >&2
 
+# Mantenimiento diario del VPS: elimina pilas de auditoría abandonadas y caché de Docker sin uso.
+# También opcional (no hace fallar un despliegue ya verificado) y se ejecuta una vez aquí.
+(
+  set -e
+  install -d -m 700 "${staging_root}/bin" "${HOME}/.config/systemd/user"
+  install -m 700 "${repository}/factupapa-next/scripts/vps-maintenance.sh" "${staging_root}/bin/vps-maintenance.sh"
+  install -m 700 "${repository}/factupapa-next/scripts/vps-retire-projects.sh" "${staging_root}/bin/vps-retire-projects.sh"
+  cat > "${HOME}/.config/systemd/user/factupapa-maintenance.service" <<UNIT
+[Unit]
+Description=Mantenimiento del VPS de FactuPapa Next
+
+[Service]
+Type=oneshot
+Environment=DOCKER_HOST=unix:///run/user/%U/docker.sock
+Environment=STAGING_ROOT=${staging_root}
+ExecStart=${staging_root}/bin/vps-maintenance.sh
+UNIT
+  cat > "${HOME}/.config/systemd/user/factupapa-maintenance.timer" <<UNIT
+[Unit]
+Description=Mantenimiento diario del VPS (05:10)
+
+[Timer]
+OnCalendar=*-*-* 05:10:00
+Persistent=true
+RandomizedDelaySec=300
+
+[Install]
+WantedBy=timers.target
+UNIT
+  export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+  systemctl --user daemon-reload
+  systemctl --user enable --now factupapa-maintenance.timer
+  "${staging_root}/bin/vps-maintenance.sh"
+) || echo "AVISO: no se pudo instalar o ejecutar el mantenimiento del VPS; revisar vps-maintenance.sh" >&2
+
 echo "FactuPapa Next publicado en ${public_origin} con el SHA ${expected_sha}"
