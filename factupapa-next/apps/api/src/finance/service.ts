@@ -153,8 +153,6 @@ export interface RegistrySyncResult {
   incomplete: Array<{ invoice: string | null; supplier: string }>;
   /** Resultados de la gestoría (modelos 130/303) guardados o actualizados en Gestoría. */
   taxSettlements?: number;
-  /** De dónde se leyó el Registro: sesión de Google (hoja privada) o enlace. */
-  source?: "google_api" | "url";
 }
 
 const normalizedTaxId = (value: unknown) =>
@@ -572,7 +570,7 @@ export class FinanceService {
         );
         taxSettlements += saved.rowCount ?? 0;
       }
-      return { fetched: purchases.length, imported, skipped, drafts, paid, incomplete, ...(taxSettlements > 0 ? { taxSettlements } : {}), ...(this.registrySource ? { source: this.registrySource } : {}) };
+      return { fetched: purchases.length, imported, skipped, drafts, paid, incomplete, ...(taxSettlements > 0 ? { taxSettlements } : {}) };
     });
   }
 

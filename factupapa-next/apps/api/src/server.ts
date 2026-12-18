@@ -279,7 +279,11 @@ let registryTimer: NodeJS.Timeout | undefined;
 if (finance.purchaseRegistryStatus().configured) {
   const runRegistrySync = createRegistryAutoSync({
     targets: () => loadRegistrySyncTargets(database.pool),
-    sync: (identity) => finance.syncPurchaseRegistry(identity),
+    sync: async (identity) => {
+      const result = await finance.syncPurchaseRegistry(identity);
+      log("info", { event: "purchase_registry.source", source: finance.purchaseRegistryStatus().source });
+      return result;
+    },
     record: (result) => finance.recordAutoSync(result),
     log,
   });
