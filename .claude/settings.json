@@ -1,0 +1,28 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(/.env)",
+      "Read(/.env.*)",
+      "Read(/factupapa-next/infrastructure/.env)",
+      "Bash(git reset --hard*)",
+      "Bash(git clean *)",
+      "Bash(git checkout -- *)",
+      "Bash(git checkout .)",
+      "Bash(git restore *)",
+      "Bash(git stash drop *)",
+      "Bash(git push * --force*)",
+      "Bash(git push --force*)",
+      "Bash(git push * -f *)",
+      "Bash(git branch -D *)"
+    ]
+  },
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          { "type": "command", "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/stop-check.sh\"", "timeout": 300 }
+        ]
+      }
+    ]
+  }
+}

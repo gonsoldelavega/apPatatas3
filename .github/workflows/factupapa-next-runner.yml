@@ -216,6 +216,24 @@ jobs:
             factupapa-next/apps/api/package-lock.json
             factupapa-next/apps/web/package-lock.json
 
+      - name: Decide if the full disaster-recovery drill is needed
+        id: recovery_scope
+        shell: bash
+        env:
+          HEAD_MESSAGE: ${{ github.event.head_commit.message }}
+          BEFORE_SHA: ${{ github.event.before }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -uo pipefail
+          full=0; reason="solo cambios de aplicación"
+          if [ "${EVENT_NAME}" != "push" ]; then full=1; reason="no es un push"
+          elif printf '%s' "${HEAD_MESSAGE}" | grep -qF '[full-audit]'; then full=1; reason="[full-audit] en el commit"
+          elif ! git fetch --quiet --depth=1 origin "${BEFORE_SHA}" 2>/dev/null; then full=1; reason="no se pudo comparar con el push anterior"
+          elif git diff --name-only "${BEFORE_SHA}" HEAD | grep -Eq '^factupapa-next/(infrastructure|scripts|packages/database)/|Dockerfile|docker-compose'; then full=1; reason="cambian infraestructura, scripts o migraciones"
+          fi
+          echo "full_recovery=${full}" >> "${GITHUB_OUTPUT}"
+          echo "full_recovery=${full} (${reason})"
+
       - name: Run complete rootless audit
         id: complete_audit
         shell: bash
@@ -230,7 +248,7 @@ jobs:
           echo "audit_port_base=${FACTUPAPA_AUDIT_PORT_BASE}"
           audit_log="${RUNNER_TEMP}/factupapa-audit-console.log"
           set +e
-          flock -w 3300 /tmp/factupapa-next-rootless-host.lock env FACTUPAPA_AUDIT_PORT_BASE="${FACTUPAPA_AUDIT_PORT_BASE}" factupapa-next/scripts/audit.sh 2>&1 | tee "${audit_log}"
+          flock -w 3300 /tmp/factupapa-next-rootless-host.lock env FACTUPAPA_AUDIT_PORT_BASE="${FACTUPAPA_AUDIT_PORT_BASE}" FACTUPAPA_FULL_RECOVERY="${{ steps.recovery_scope.outputs.full_recovery }}" factupapa-next/scripts/audit.sh 2>&1 | tee "${audit_log}"
           audit_status="${PIPESTATUS[0]}"
           set -e
           if [ "${audit_status}" -ne 0 ]; then

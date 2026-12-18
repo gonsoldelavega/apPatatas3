@@ -243,20 +243,28 @@ for dependency in redis minio postgres; do
 done
 compose logs --no-color api > "${artifacts}/api.raw.log"
 
+# El simulacro destructivo (backup, borrado total y restauración) tarda ~5 min y solo
+# prueba infraestructura. El workflow lo exige cuando cambian infraestructura, scripts o
+# migraciones, o con [full-audit] en el mensaje del commit. En local siempre se ejecuta.
+if [ "${FACTUPAPA_FULL_RECOVERY:-1}" = "1" ]; then
 phase "recuperación destructiva"
-export DEMO_USER_EMAIL="recovery-${GITHUB_RUN_ID:-local}-${GITHUB_RUN_ATTEMPT:-1}@example.test"
-export DEMO_USER_PASSWORD="$(openssl rand -base64 36 | tr -d '\n')"
-set +e
-"${root}/scripts/disaster-recovery.sh" > "${artifacts}/recovery.raw.log" 2>&1
-recovery_status=$?
-set -e
-unset DEMO_USER_EMAIL DEMO_USER_PASSWORD
-if [ "${recovery_status}" -ne 0 ]; then
-  sanitize_log "${artifacts}/recovery.raw.log" "${artifacts}/recovery-sanitized.log"
-  cat "${artifacts}/recovery-sanitized.log"
-  recovery_diagnostic="$(tail -n 20 "${artifacts}/recovery-sanitized.log" | tr '\r\n' '  ' | cut -c1-1500)"
-  printf '::error title=Sanitized recovery diagnostics::%s\n' "${recovery_diagnostic}"
-  exit "${recovery_status}"
+  export DEMO_USER_EMAIL="recovery-${GITHUB_RUN_ID:-local}-${GITHUB_RUN_ATTEMPT:-1}@example.test"
+  export DEMO_USER_PASSWORD="$(openssl rand -base64 36 | tr -d '\n')"
+  set +e
+  "${root}/scripts/disaster-recovery.sh" > "${artifacts}/recovery.raw.log" 2>&1
+  recovery_status=$?
+  set -e
+  unset DEMO_USER_EMAIL DEMO_USER_PASSWORD
+  if [ "${recovery_status}" -ne 0 ]; then
+    sanitize_log "${artifacts}/recovery.raw.log" "${artifacts}/recovery-sanitized.log"
+    cat "${artifacts}/recovery-sanitized.log"
+    recovery_diagnostic="$(tail -n 20 "${artifacts}/recovery-sanitized.log" | tr '\r\n' '  ' | cut -c1-1500)"
+    printf '::error title=Sanitized recovery diagnostics::%s\n' "${recovery_diagnostic}"
+    exit "${recovery_status}"
+  fi
+else
+  phase "recuperación destructiva (omitida: cambio sin infraestructura)"
+  echo "Simulacro destructivo omitido; se ejecuta con cambios en infrastructure/, scripts/, migraciones o [full-audit]." > "${artifacts}/recovery.raw.log"
 fi
 
 phase "sanitización de logs"

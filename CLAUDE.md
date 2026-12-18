@@ -63,3 +63,10 @@ El coste crece con la LONGITUD del hilo: cada turno reenvía todo el historial. 
 - **No volcar salidas grandes al contexto.** Filtrar siempre con `grep`/`python`/`head`; no imprimir listados enteros (deployments de Vercel, hilos de Gmail, JSON de estado completo, `index.html`).
 - **No leer archivos grandes enteros.** `bootstrap.js` (~3.200 líneas): usar Grep o lecturas con `offset/limit`, nunca de una vez.
 - **Respuestas al grano**, sin repetir lo ya dicho.
+
+## Comprobación antes de terminar (Factupapa Next)
+
+- `bash scripts/check.sh` (~40 s): tipos y tests unitarios de web y API. Un hook de parada (`.claude/hooks/stop-check.sh`) lo ejecuta cuando hay cambios en `factupapa-next/`; si falla, sale con código 2 y hay que corregir (máximo 3 intentos).
+- Motivo: la auditoría de GitHub tarda ~20 min y ya rechazó un despliegue por un texto que un test e2e buscaba (`Resultado de …` en el Resumen). Antes de quitar o renombrar textos visibles, busca en `apps/web/e2e/`.
+- El simulacro destructivo de recuperación solo corre si cambian `infrastructure/`, `scripts/` o migraciones, o con `[full-audit]` en el commit.
+- `.claude/settings.json` bloquea `git reset --hard`, `git clean`, force-push, `git restore`/`checkout --` y leer `.env`.
