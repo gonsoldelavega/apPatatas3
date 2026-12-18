@@ -124,6 +124,16 @@ const finance = new FinanceService(
           : {}),
       }
     : undefined,
+  gmail
+    ? {
+        access: async (identity) => {
+          const google = await gmail.googleAccess(identity);
+          return { token: google.token, scopes: google.scopes };
+        },
+        spreadsheetId: config.googleMasterSpreadsheetId,
+        sheetName: config.googleMasterSheetName,
+      }
+    : undefined,
 );
 const accounts = new AccountsService(database.pool);
 const ordersService = new OrdersService(database.pool);

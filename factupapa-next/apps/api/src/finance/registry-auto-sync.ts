@@ -61,6 +61,7 @@ export function createRegistryAutoSync(deps: AutoSyncDeps): () => Promise<void> 
             drafts: result.drafts,
             skipped: result.skipped,
             incomplete: result.incomplete.length,
+            source: result.source ?? null,
           });
         } catch (error) {
           const message = error instanceof Error ? error.message : "error";

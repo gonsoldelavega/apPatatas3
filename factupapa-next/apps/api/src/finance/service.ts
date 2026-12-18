@@ -153,6 +153,8 @@ export interface RegistrySyncResult {
   incomplete: Array<{ invoice: string | null; supplier: string }>;
   /** Resultados de la gestoría (modelos 130/303) guardados o actualizados en Gestoría. */
   taxSettlements?: number;
+  /** De dónde se leyó el Registro: sesión de Google (hoja privada) o enlace. */
+  source?: "google_api" | "url";
 }
 
 const normalizedTaxId = (value: unknown) =>
@@ -260,6 +262,12 @@ export class FinanceService {
       budget?: OcrBudgetLimits;
     },
     private registry?: { url: string; token?: string },
+    /** Lectura autenticada de la hoja con la conexión de Google del propietario (la hoja puede ser privada). */
+    private sheets?: {
+      access(identity: SessionIdentity): Promise<{ token: string; scopes: string[] }>;
+      spreadsheetId: string;
+      sheetName: string;
+    },
   ) {
     if (storage)
       this.s3 = new S3Client({
@@ -275,13 +283,42 @@ export class FinanceService {
       this.ocrBudget = new OcrBudget(pool, extraction.budget);
   }
 
-  async syncPurchaseRegistry(i: SessionIdentity): Promise<RegistrySyncResult> {
+  private registrySource: "google_api" | "url" | null = null;
+  private registryRowsCache: { at: number; rows: string[][] } | null = null;
+
+  /** Lee el Registro con la sesión de Google (hoja privada). Devuelve null si no hay conexión o falla. */
+  private async readRegistryViaGoogle(i: SessionIdentity): Promise<string[][] | null> {
+    if (!this.sheets) return null;
+    const cached = this.registryRowsCache;
+    try {
+      const google = await this.sheets.access(i);
+      if (!google.scopes.includes("https://www.googleapis.com/auth/spreadsheets")) throw new Error("scope");
+      const range = encodeURIComponent(`${this.sheets.sheetName}!A:V`);
+      const response = await fetch(
+        `https://sheets.googleapis.com/v4/spreadsheets/${this.sheets.spreadsheetId}/values/${range}?valueRenderOption=FORMATTED_VALUE&dateTimeRenderOption=FORMATTED_STRING`,
+        { headers: { authorization: `Bearer ${google.token}` }, signal: AbortSignal.timeout(20_000) },
+      );
+      if (!response.ok) throw new Error(`sheets_${response.status}`);
+      const payload = (await response.json()) as { values?: unknown[][] };
+      const rows = (payload.values ?? []).map((row) => {
+        const cells = row.map(registryText);
+        while (cells.length < 22) cells.push("");
+        return cells;
+      });
+      this.registryRowsCache = { at: Date.now(), rows };
+      return rows;
+    } catch {
+      // Esta empresa no tiene Google conectado o falló: se reutiliza una lectura reciente de otra empresa.
+      return cached && Date.now() - cached.at < 5 * 60_000 ? cached.rows : null;
+    }
+  }
+
+  private async readRegistryViaUrl(): Promise<string[][]> {
     if (!this.registry) throw new HttpError("purchase_registry_not_configured", 503);
     const endpoint = new URL(this.registry.url);
     if (this.registry.token) endpoint.searchParams.set("key", this.registry.token);
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 15_000);
-    let rows: string[][];
     try {
       const response = await fetch(endpoint, {
         redirect: "follow",
@@ -294,15 +331,26 @@ export class FinanceService {
         const payload = JSON.parse(body) as { ok?: boolean; rows?: unknown[] };
         if (payload.ok !== true || !Array.isArray(payload.rows))
           throw new HttpError("purchase_registry_invalid", 502);
-        rows = payload.rows
+        return payload.rows
           .filter((row): row is unknown[] => Array.isArray(row))
           .map((row) => row.map(registryText));
-      } else rows = parseRegistryCsv(body);
+      }
+      return parseRegistryCsv(body);
     } catch (error) {
       if (error instanceof HttpError) throw error;
       throw new HttpError("purchase_registry_unavailable", 502);
     } finally {
       clearTimeout(timeout);
+    }
+  }
+
+  async syncPurchaseRegistry(i: SessionIdentity): Promise<RegistrySyncResult> {
+    if (!this.registry && !this.sheets) throw new HttpError("purchase_registry_not_configured", 503);
+    let rows = await this.readRegistryViaGoogle(i);
+    if (rows) this.registrySource = "google_api";
+    else {
+      rows = await this.readRegistryViaUrl();
+      this.registrySource = "url";
     }
 
     const purchases = rows.filter(
@@ -524,7 +572,7 @@ export class FinanceService {
         );
         taxSettlements += saved.rowCount ?? 0;
       }
-      return { fetched: purchases.length, imported, skipped, drafts, paid, incomplete, ...(taxSettlements > 0 ? { taxSettlements } : {}) };
+      return { fetched: purchases.length, imported, skipped, drafts, paid, incomplete, ...(taxSettlements > 0 ? { taxSettlements } : {}), ...(this.registrySource ? { source: this.registrySource } : {}) };
     });
   }
 
@@ -541,8 +589,9 @@ export class FinanceService {
 
   purchaseRegistryStatus() {
     return {
-      configured: Boolean(this.registry),
+      configured: Boolean(this.registry || this.sheets),
       label: "Registro maestro de compras",
+      source: this.registrySource,
       lastAutoSync: this.lastAutoSync,
     };
   }

@@ -293,3 +293,45 @@ test("los resultados de la gestoría del Registro (filas IMPUESTO) llenan Gestor
     globalThis.fetch = (async () => new Response(registry, { status: 200, headers: { "content-type": "text/csv" } })) as typeof fetch;
   }
 });
+
+test("con la hoja privada se lee con la sesión de Google y no por el enlace público", async () => {
+  const calls: string[] = [];
+  const authorizations: string[] = [];
+  const row = (cells: Record<number, string>) => {
+    const values = Array.from({ length: 14 }, () => "");
+    for (const [index, value] of Object.entries(cells)) values[Number(index)] = value;
+    return values; // la API de Google recorta las celdas vacías finales
+  };
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    calls.push(url);
+    authorizations.push(String((init?.headers as Record<string, string> | undefined)?.authorization ?? ""));
+    if (url.startsWith("https://sheets.googleapis.com/")) {
+      return new Response(JSON.stringify({ values: [["Fecha", "Registro", "Tipo"], row({ 0: "2026-12-02", 2: "compra", 4: "PRIV-1", 5: "PROVEEDOR PRIVADO S.L.", 6: "B12345678", 9: "100,00", 10: "21%", 11: "21,00", 12: "121,00", 13: "sí" })] }), { status: 200 });
+    }
+    return new Response("no debería llamarse", { status: 500 });
+  }) as typeof fetch;
+  const privateFinance = new FinanceService(api.pool, undefined, undefined, { url: "https://registry.example.test/export.csv" }, {
+    access: async () => ({ token: "token-de-prueba", scopes: ["https://www.googleapis.com/auth/spreadsheets"] }),
+    spreadsheetId: "hoja-de-prueba",
+    sheetName: "REGISTRO",
+  });
+  const result = await privateFinance.syncPurchaseRegistry(owner);
+  assert.equal(result.imported, 1);
+  assert.equal(calls.length, 1);
+  assert.match(calls[0]!, /^https:\/\/sheets\.googleapis\.com\/v4\/spreadsheets\/hoja-de-prueba\/values\/REGISTRO!A%3AV\?/);
+  assert.equal(authorizations[0], "Bearer token-de-prueba");
+  assert.equal(privateFinance.purchaseRegistryStatus().source, "google_api");
+
+  // Sin conexión de Google se usa el enlace de siempre.
+  calls.length = 0;
+  globalThis.fetch = (async (input: RequestInfo | URL) => { calls.push(String(input)); return new Response(registry, { status: 200 }); }) as typeof fetch;
+  const fallback = new FinanceService(api.pool, undefined, undefined, { url: "https://registry.example.test/export.csv" }, {
+    access: async () => { throw new Error("gmail_not_connected"); },
+    spreadsheetId: "hoja-de-prueba",
+    sheetName: "REGISTRO",
+  });
+  await fallback.syncPurchaseRegistry(owner);
+  assert.equal(calls[0], "https://registry.example.test/export.csv");
+  assert.equal(fallback.purchaseRegistryStatus().source, "url");
+});
