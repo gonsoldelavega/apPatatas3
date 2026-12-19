@@ -29,7 +29,8 @@ size="$(stat -c '%s' "${partial}")"
 # El volcado debe poder leerse entero y contener las tablas principales.
 listing="$(docker exec -i "${container}" pg_restore --list < "${partial}")"
 for table in invoices purchase_invoices contacts payments; do
-  printf '%s\n' "${listing}" | grep -Eq "TABLE public ${table} " || { echo "Falta la tabla ${table} en la copia" >&2; exit 1; }
+  # Here-string en vez de tubería: con "pipefail", grep -q cierra antes y printf muere por SIGPIPE (falso error).
+  grep -Eq "TABLE public ${table} " <<< "${listing}" || { echo "Falta la tabla ${table} en la copia" >&2; exit 1; }
 done
 mv "${partial}" "${final}"
 ( cd "${directory}" && sha256sum "$(basename "${final}")" > "$(basename "${final}").sha256" )
