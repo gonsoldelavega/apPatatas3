@@ -100,6 +100,11 @@ const NotFoundPage = lazy(() =>
     default: module.NotFoundPage,
   })),
 );
+const CollectionsPage = lazy(() =>
+  import("./pages/CollectionsPage").then((module) => ({
+    default: module.CollectionsPage,
+  })),
+);
 const ExpensesPage = lazy(() =>
   import("./pages/ExpensesPage").then((module) => ({
     default: module.ExpensesPage,
@@ -191,6 +196,7 @@ export function App() {
             <Route path="productos/nuevo" element={<ProductFormPage />} />
             {/* Todo lo que sigue es solo del usuario maestro: un socio vuelve al inicio. */}
             <Route element={<OwnerOnly />}>
+              <Route path="cobros" element={<CollectionsPage />} />
               <Route path="gastos" element={<ExpensesPage />} />
               <Route path="gastos/nuevo" element={<PurchaseFormPage />} />
               <Route path="gastos/:id" element={<PurchaseDetailPage />} />

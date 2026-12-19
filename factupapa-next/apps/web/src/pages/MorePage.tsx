@@ -20,6 +20,7 @@ import {
   FolderOpen,
   Truck,
   UsersRound,
+  WalletCards,
 } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -139,6 +140,11 @@ export function MorePage() {
             <ChevronRight className="info-card__chevron" aria-hidden="true" />
           </Link>
 
+          <Link className="info-card info-card--action" to="/cobros">
+            <span className="info-card__icon info-card__icon--billing"><WalletCards /></span>
+            <div className="info-card__body"><h2>Cobros</h2><p>Quién te debe, desde cuándo, y reclámalo por WhatsApp.</p></div>
+            <ChevronRight className="info-card__chevron" aria-hidden="true" />
+          </Link>
           <Link className="info-card info-card--action" to="/estadisticas">
             <span className="info-card__icon info-card__icon--billing"><BarChart3 /></span>
             <div className="info-card__body"><h2>Estadísticas</h2><p>Cómo vamos frente a otras semanas: pedidos, ventas y margen.</p></div>

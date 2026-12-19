@@ -405,7 +405,7 @@ export function DashboardPage() {
           {summary.isLoading && !isPreview ? (
             <DashboardSkeleton rows={2} />
           ) : Number(data?.finance.overdueReceivables ?? 0) > 0 && (
-            <Link to="/ventas" className="attention-row attention-row--danger">
+            <Link to={partner ? "/ventas" : "/cobros"} className="attention-row attention-row--danger">
               <CircleAlert aria-hidden="true" />
               <span><strong>{formatMoney(data?.finance.overdueReceivables ?? "0")} vencidos</strong></span>
               <ArrowRight aria-hidden="true" />
