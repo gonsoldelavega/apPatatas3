@@ -397,4 +397,37 @@ UNIT
   systemctl --user enable --now factupapa-offsite.timer
 ) || echo "AVISO: no se pudo instalar la copia externa; revisar backup-offsite.sh" >&2
 
+# Alertas por Telegram (cada 5 min): web caída, disco, copias y servicios. Sin configurar no envía nada;
+# se activa una vez con alerts-setup.sh (el token del bot se escribe por teclado, nunca en el repositorio).
+(
+  set -e
+  install -d -m 700 "${staging_root}/bin" "${HOME}/.config/systemd/user" "${HOME}/.config/factupapa"
+  install -m 700 "${repository}/factupapa-next/scripts/vps-alerts.sh" "${staging_root}/bin/vps-alerts.sh"
+  install -m 700 "${repository}/factupapa-next/scripts/alerts-setup.sh" "${staging_root}/bin/alerts-setup.sh"
+  cat > "${HOME}/.config/systemd/user/factupapa-alerts.service" <<UNIT
+[Unit]
+Description=Vigilancia y alertas de FactuPapa Next
+
+[Service]
+Type=oneshot
+Environment=STAGING_ROOT=${staging_root}
+Environment=HEALTH_URL=${public_origin}/api/health
+ExecStart=${staging_root}/bin/vps-alerts.sh
+UNIT
+  cat > "${HOME}/.config/systemd/user/factupapa-alerts.timer" <<UNIT
+[Unit]
+Description=Vigilancia de FactuPapa Next cada 5 minutos
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=5min
+
+[Install]
+WantedBy=timers.target
+UNIT
+  export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+  systemctl --user daemon-reload
+  systemctl --user enable --now factupapa-alerts.timer
+) || echo "AVISO: no se pudo instalar la vigilancia de alertas; revisar vps-alerts.sh" >&2
+
 echo "FactuPapa Next publicado en ${public_origin} con el SHA ${expected_sha}"
