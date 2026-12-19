@@ -269,9 +269,6 @@ export function DashboardPage() {
         {partner && <PartnerWelcome />}
       </header>
 
-      {/* Para los socios lo principal son los pedidos y las tareas: van arriba del todo. */}
-      {partner && <WorkspaceBlocks afterOrders={<><PortalOrdersInbox compact /><StockQuick /><CustomerBoard /></>} />}
-
       {summary.isLoading && !isPreview ? (
         <DashboardSkeleton />
       ) : summary.isError && !isPreview ? (
@@ -371,6 +368,9 @@ export function DashboardPage() {
           )}
         </section>
       )}
+
+      {/* Socios: el balance va arriba del todo y, justo debajo, los pedidos y las tareas. */}
+      {partner && <WorkspaceBlocks afterOrders={<><PortalOrdersInbox compact /><StockQuick /><CustomerBoard /></>} />}
 
       <section className="dashboard-actions" aria-label="Acciones principales">
         <div className="dashboard-actions__featured">
