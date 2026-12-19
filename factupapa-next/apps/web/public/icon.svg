@@ -1,5 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="FactuPapa">
-  <rect width="512" height="512" rx="112" fill="#14213D"/>
-  <path d="M142 120h228v70H222v72h126v68H222v102h-80z" fill="#F7F6F1"/>
-  <circle cx="366" cy="374" r="42" fill="#D6A649"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" fill="#0d1627"/><path d="M256 92c78-6 140 56 140 138 0 56 26 84 6 144-20 60-100 88-162 76-70-14-124-52-126-122-2-60 34-90 44-140 10-56 52-92 98-96z" fill="none" stroke="#E0B841" stroke-width="30" stroke-linejoin="round"/><path d="M194 262l46 46 90-100" fill="none" stroke="#E0B841" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/></svg>
