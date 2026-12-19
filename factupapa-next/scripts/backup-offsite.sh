@@ -16,10 +16,11 @@ dump="$(ls -1t "${root}"/backups/daily/factupapa-daily-*.dump 2>/dev/null | head
 [ -n "${dump}" ] || fail "no hay volcado diario que subir"
 age=$(( ( $(date +%s) - $(stat -c %Y "${dump}") ) / 3600 ))
 [ "${age}" -le 30 ] || fail "el último volcado tiene ${age} h; la copia local falló"
-rclone copyto "${dump}" "offsite:db/$(basename "${dump}")" --checksum
-rclone copyto "${dump}.sha256" "offsite:db/$(basename "${dump}").sha256"
+# "copy" a una carpeta (no "copyto"): con R2 + cifrado, copyto falla al comprobar si el destino ya es un archivo.
+rclone copy --checksum "${dump}" offsite:db/
+rclone copy "${dump}.sha256" offsite:db/
 size_local="$(stat -c %s "${dump}")"
-size_remote="$(rclone lsjson "offsite:db/$(basename "${dump}")" | grep -o '"Size":[0-9]*' | head -n 1 | cut -d: -f2)"
+size_remote="$(rclone lsjson --files-only --include "$(basename "${dump}")" offsite:db | grep -o '"Size":[0-9]*' | head -n 1 | cut -d: -f2)"
 # El tamaño cifrado difiere del local; basta comprobar que existe y no está vacío.
 [ "${size_remote:-0}" -gt 1000 ] || fail "la copia remota no se ve correcta"
 
