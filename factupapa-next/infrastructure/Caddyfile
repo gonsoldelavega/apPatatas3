@@ -1,5 +1,13 @@
+# Archivos de la web con nombre único (/assets/*-HASH.js|css): el navegador puede guardarlos un año
+# sin volver a pedirlos. index.html y el service worker NO están aquí y siguen sin caché larga.
+(assets_cache) {
+  @assets path /assets/*
+  header @assets >Cache-Control "public, max-age=31536000, immutable"
+}
+
 {$PUBLIC_HOST:localhost} {
   encode zstd gzip
+  import assets_cache
 
   header {
     Strict-Transport-Security "max-age=31536000"
@@ -17,6 +25,7 @@
 # El resto de la API (equipo, facturación…) NO es alcanzable desde esta dirección.
 {$PORTAL_HOST:portal.localhost} {
   encode zstd gzip
+  import assets_cache
 
   header {
     Strict-Transport-Security "max-age=31536000"
