@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Package, Refrigerator } from "lucide-react";
+import { ArrowRight, Package, Refrigerator } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { FRIDGE_LOCATIONS, potatoApi, type FridgeLocation } from "../api/services";
 import { Button } from "../ui/Button";
@@ -111,8 +111,20 @@ export function StockQuick() {
     </>
   );
 
+  const potatoKg = Number(overview.data?.potatoKg ?? 0);
   return (
-    <>
+    <details className="dashboard-insights stock-fold">
+      <summary>
+        <span>
+          <strong>Stock y nevera</strong>
+          {overview.data && (
+            <small className={potatoKg < 0 ? "stock-fold__negative" : undefined}>
+              {formatQuantity(overview.data.potatoKg)} kg · nevera {formatQuantity(overview.data.fridgeKg)} kg
+            </small>
+          )}
+        </span>
+        <ArrowRight aria-hidden="true" />
+      </summary>
       <section className="dashboard-section workspace-block stock-quick" aria-labelledby="dash-fridge-title">
         <div className="dashboard-section__heading">
           <h2 id="dash-fridge-title">
@@ -304,6 +316,6 @@ export function StockQuick() {
           </>
         )}
       </section>
-    </>
+    </details>
   );
 }

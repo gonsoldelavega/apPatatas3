@@ -337,35 +337,20 @@ export function DashboardPage() {
               </div>
             );
           })()}
-          {data && (
-            <details className="result-card__breakdown">
-              <summary>Cómo sale este resultado</summary>
-              <dl>
-                <div><dt>Facturas emitidas</dt><dd>{formatMoney(data.finance.sales)}</dd></div>
-                <div><dt>+ Albaranes sin facturar</dt><dd>{formatMoney(data.finance.deliveryNotes)}</dd></div>
-                <div className="is-total"><dt>= Ventas</dt><dd>{formatMoney(String(Number(data.finance.sales) + Number(data.finance.deliveryNotes)))}</dd></div>
-                <div><dt>− Compras confirmadas</dt><dd>{formatMoney(data.finance.purchases)}</dd></div>
-                <div><dt>− Gastos fijos del mes</dt><dd>{formatMoney(data.finance.recurring)}</dd></div>
-                <div className="is-total"><dt>= Resultado</dt><dd>{formatMoney(data.finance.balanceWithDeliveryNotes)}</dd></div>
-              </dl>
-              {(() => {
-                const nc = data.finance.notCounted;
-                const rows = nc
-                  ? ([["compras en borrador", nc.purchaseDrafts, "/gastos"], ["facturas en borrador", nc.invoiceDrafts, "/ventas"], ["albaranes en borrador", nc.noteDrafts, "/ventas"]] as const).filter(([, item]) => item.count > 0)
-                  : [];
-                return rows.length ? (
-                  <p role="status">
-                    <b>Sin contar todavía:</b>{" "}
-                    {rows.map(([label, item], index) => (
-                      <span key={label}>{index ? " · " : ""}{item.count} {label} ({formatMoney(item.total)})</span>
-                    ))}
-                    . No entran en el resultado hasta que los confirmes o emitas.
-                  </p>
-                ) : null;
-              })()}
-              <p>Las facturas y las compras llevan IVA. Los albaranes van sin IVA: solo lo llevarán si pasan a factura, y entonces cuentan una sola vez, como factura.</p>
-            </details>
-          )}
+          {data && (() => {
+            const nc = data.finance.notCounted;
+            const rows = nc
+              ? ([["compras en borrador", nc.purchaseDrafts], ["facturas en borrador", nc.invoiceDrafts], ["albaranes en borrador", nc.noteDrafts]] as const).filter(([, item]) => item.count > 0)
+              : [];
+            return rows.length ? (
+              <p className="balance-card__drafts" role="status">
+                <b>Sin contar:</b>{" "}
+                {rows.map(([label, item], index) => (
+                  <span key={label}>{index ? " · " : ""}{item.count} {label} ({formatMoney(item.total)})</span>
+                ))}
+              </p>
+            ) : null;
+          })()}
         </section>
       )}
 
@@ -494,7 +479,7 @@ export function DashboardPage() {
       </section>
 
       <details className="dashboard-insights">
-        <summary><span><strong>Indicadores</strong></span><ArrowRight aria-hidden="true" /></summary>
+        <summary><span><strong>Estadísticas</strong></span><ArrowRight aria-hidden="true" /></summary>
         <div className="insight-grid">
           <article><span>Stock</span><strong>{data?.finance.stockKg ?? "—"} kg</strong><small>{data ? formatMoney(data.finance.potentialRevenue) : "—"} potencial</small></article>
           <article><span>Proveedores pendientes</span><strong>{data ? formatMoney(data.finance.payables) : "—"}</strong></article>
@@ -521,6 +506,11 @@ export function DashboardPage() {
             </ResponsiveContainer>
           </div>
         ) : null}
+        {!partner && (
+          <Link className="dashboard-insights__all" to="/estadisticas">
+            Ver todas las estadísticas <ArrowRight aria-hidden="true" />
+          </Link>
+        )}
       </details>
 
       {!partner && (
