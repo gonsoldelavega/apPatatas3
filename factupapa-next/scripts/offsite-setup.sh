@@ -23,8 +23,8 @@ read -r -s -p "Repite la frase: " pass2; echo
 [ "${pass1}" = "${pass2}" ] && [ "${#pass1}" -ge 16 ] || { echo "Las frases no coinciden o tienen menos de 16 caracteres." >&2; exit 1; }
 umask 077
 {
-  echo "[s3raw]"; echo "type = s3"; echo "provider = Other"; echo "access_key_id = ${akey}"
-  echo "secret_access_key = ${skey}"; echo "endpoint = ${endpoint}"; echo "acl = private"
+  echo "[s3raw]"; echo "type = s3"; echo "provider = Cloudflare"; echo "access_key_id = ${akey}"
+  echo "secret_access_key = ${skey}"; echo "endpoint = ${endpoint}"; echo "acl = private"; echo "no_check_bucket = true"; echo "region = auto"
   echo; echo "[offsite]"; echo "type = crypt"; echo "remote = s3raw:${bucket}/factupapa"
   echo "filename_encryption = standard"; echo "password = $(rclone obscure "${pass1}")"
 } > "${conf}"
