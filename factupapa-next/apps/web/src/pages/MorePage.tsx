@@ -28,6 +28,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { gmailApi } from "../api/services";
 import { useAuth } from "../auth/AuthProvider";
 import { Button } from "../ui/Button";
+import { ChristmasSwitch } from "../seasonal/ChristmasSwitch";
 import { askConfirm } from "../ui/dialogs";
 
 type ThemeChoice = "auto" | "light" | "dark";
@@ -382,6 +383,8 @@ export function MorePage() {
                   </button>
                 ))}
               </div>
+              <p>Decoración de Navidad (del 1 de diciembre al 6 de enero).</p>
+              <ChristmasSwitch />
             </div>
           </section>
 

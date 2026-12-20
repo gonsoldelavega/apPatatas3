@@ -5,6 +5,7 @@ import { PortalOrdersInbox } from "../workspace/PortalOrdersInbox";
 import { StockQuick } from "../workspace/StockQuick";
 import { PARTNER_HISTORY_FROM, useIsPartner } from "../auth/roles";
 import { useQuery } from "@tanstack/react-query";
+import { useChristmas } from "../seasonal/christmas";
 import {
   ArrowRight,
   Building2,
@@ -258,6 +259,7 @@ export function DashboardPage() {
     },
   });
 
+  const christmas = useChristmas();
   const data = isPreview ? previewSummary : summary.data;
   // El balance grande es el real (facturas + albaranes); el legal, sin albaranes, va debajo.
   const result = Number(data?.finance.balanceWithDeliveryNotes ?? 0);
@@ -266,6 +268,7 @@ export function DashboardPage() {
     <div className="page dashboard-page dashboard-premium">
       <header className="dashboard-topbar dashboard-topbar--minimal">
         <h1>Resumen</h1>
+        {christmas && <span className="xmas-chip">🎄 ¡Felices fiestas!</span>}
         {partner && <PartnerWelcome />}
       </header>
 
@@ -506,11 +509,9 @@ export function DashboardPage() {
             </ResponsiveContainer>
           </div>
         ) : null}
-        {!partner && (
-          <Link className="dashboard-insights__all" to="/estadisticas">
-            Ver todas las estadísticas <ArrowRight aria-hidden="true" />
-          </Link>
-        )}
+        <Link className="dashboard-insights__all" to="/estadisticas">
+          Ver todas las estadísticas <ArrowRight aria-hidden="true" />
+        </Link>
       </details>
 
       {!partner && (

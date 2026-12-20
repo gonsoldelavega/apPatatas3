@@ -1,10 +1,13 @@
 import { useEffect, useState } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import { BottomNav } from "./BottomNav";
+import { ChristmasDecor, SantaHat } from "../seasonal/ChristmasDecor";
+import { useChristmas } from "../seasonal/christmas";
 
 export function AppShell() {
   const [online, setOnline] = useState(() => navigator.onLine);
   const location = useLocation();
+  const christmas = useChristmas();
 
   useEffect(() => {
     const handleOnline = () => setOnline(true);
@@ -24,9 +27,13 @@ export function AppShell() {
       <a href="#main-content" className="skip-link">
         Saltar al contenido
       </a>
+      {christmas ? <ChristmasDecor /> : null}
       <header className="app-brand-bar">
         <span className="app-brand-bar__identity">
-          <img src="/icon.svg" alt="" width="34" height="34" />
+          <span className="app-brand-bar__logo">
+            <img src="/icon.svg" alt="" width="34" height="34" />
+            {christmas ? <SantaHat /> : null}
+          </span>
           <strong>FactuPapa</strong>
         </span>
       </header>

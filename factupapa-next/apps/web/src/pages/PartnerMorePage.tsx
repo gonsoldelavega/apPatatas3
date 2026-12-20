@@ -1,3 +1,4 @@
+import { ChristmasSwitch } from "../seasonal/ChristmasSwitch";
 import { BarChart3, Calculator, Package, Truck, UsersRound, ListChecks, LogOut, NotebookPen } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../auth/AuthProvider";
@@ -53,6 +54,13 @@ export function PartnerMorePage() {
             <strong>Calculadora</strong>
             <small>Costes y margen por pedido</small>
           </Link>
+        </div>
+      </section>
+      <section className="info-card">
+        <div className="info-card__body">
+          <h2>Navidad</h2>
+          <p>Decoración de fiestas (del 1 de diciembre al 6 de enero).</p>
+          <ChristmasSwitch />
         </div>
       </section>
       <Button variant="danger" icon={<LogOut />} onClick={() => void auth.logout()}>
