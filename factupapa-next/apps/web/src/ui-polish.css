@@ -1,0 +1,53 @@
+/* Botones y filtros que se quedaban con el borde gris por defecto del navegador. */
+.compact-action {
+  border: 0;
+}
+
+.sales-quick-filters {
+  display: flex;
+  gap: 8px;
+  margin: 0 0 12px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.sales-quick-filters::-webkit-scrollbar {
+  display: none;
+}
+
+.sales-quick-filters button {
+  min-height: 44px;
+  flex: 0 0 auto;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text);
+  background: var(--surface);
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+/* El filtro elegido tiene que verse: antes todos salían iguales. */
+.sales-quick-filters button.active {
+  border-color: #174d8e;
+  color: #fff;
+  background: #174d8e;
+}
+
+/* Con dos acciones en la cabecera, el texto quedaba en una columna de una palabra por línea. */
+@media (max-width: 599px) {
+  .page-heading--with-action:has(> .workspace-block__actions) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* «Recordar cobro» y «Registrar cobro» se salían de la tarjeta en móviles de 375 px. */
+@media (max-width: 599px) {
+  .payment-card > .section-heading {
+    flex-wrap: wrap;
+  }
+
+  .payment-card > .section-heading > :first-child {
+    flex: 1 1 100%;
+  }
+}

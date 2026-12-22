@@ -264,3 +264,10 @@ Diagnóstico del 7 dic 2026: ~24 compras (~1.947 €) estaban dobles porque el O
 - `delivery_note_payments` (migración 0056): una fila por albarán emitido marcado como cobrado (`POST /delivery-notes/:id/paid {paid}`; cualquier socio puede marcarlo). El PDF del albarán lleva el sello si está marcado o si su factura está cobrada entera.
 - En la app el sello inclinado `PaidStamp` sale en tarjetas y detalle de facturas con `paymentStatus='paid'` y de albaranes con `paidAt`.
 - Bandejas de entrada del agente de facturas (Apps Script): `99_PENDIENTE_DE_CLASIFICAR` (principal) y `00_INBOX_FACTURAS` (`extraInputFolderIds`, donde guarda Muse/WhatsApp).
+
+## Importes, céntimos y fechas (22 dic 2026)
+- Los importes se guardan con 4 decimales. Para ENSEÑARLOS en una factura usar `documentTotals()` (`apps/api/src/sales/money.ts`; en la web `displayTotals()`): base + IVA siempre suman el total impreso. El total a pagar no cambia, tampoco en facturas ya emitidas. Con varios tipos de IVA el PDF desglosa base y cuota de cada uno.
+- `formatQuantity`/`formatMoney` son SOLO para mostrar (ponen puntos de miles). En un campo editable usar `decimalInput`/`amountInput`, y `parseDecimalInput` para leer importes: 1000 € salía como «1.000» y se registraba 1 €.
+- Cantidad × envase: `multiplyDecimals` (API) o `packagesToQuantity` (web), nunca `String(a * b)`.
+- «Hoy» en la API es `todayIso()` y la sesión de PostgreSQL usa `Europe/Madrid`; no usar `toISOString().slice(0, 10)` para la fecha actual.
+- Cancelar o borrar un albarán cobrado retira también su ingreso de Cuentas (borrado lógico).

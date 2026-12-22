@@ -14,11 +14,11 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { accountsApi, financeApi } from "../api/services";
 import { Button } from "../ui/Button";
 import { useToast } from "../ui/ToastProvider";
-import { formatMoney, formatQuantity, todayLocal } from "../utils/format";
+import { amountInput, parseDecimalInput, formatMoney, formatQuantity, todayLocal } from "../utils/format";
 import { askConfirm } from "../ui/dialogs";
 
 function normalizedAmount(value: string): number {
-  return Number(value.trim().replace(",", "."));
+  return value.trim() ? Number(parseDecimalInput(value)) : NaN;
 }
 
 export function PurchaseDetailPage() {
@@ -229,7 +229,7 @@ export function PurchaseDetailPage() {
                 className="compact-action"
                 aria-expanded={showPayment}
                 onClick={() => {
-                  setAmount(formatQuantity(item.balanceDue));
+                  setAmount(amountInput(item.balanceDue));
                   setShowPayment((current) => !current);
                   addPayment.reset();
                 }}

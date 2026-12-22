@@ -40,8 +40,10 @@ test("unión: cada móvil con una factura distinta -> ambas", () => {
 });
 
 test("borrado: tombstone remoto elimina la entidad vieja local", () => {
-  const local = base(); local.invoices = [inv("a", "2026-06-01T10:00:00Z")];
-  const remote = base(); remote._deleted = { "invoices:a": "2026-06-03T10:00:00Z" };
+  // Fechas relativas: los borrados de más de 180 días se podan y con fechas fijas la prueba caducaba.
+  const daysAgo = (days) => new Date(Date.now() - days * 86_400_000).toISOString();
+  const local = base(); local.invoices = [inv("a", daysAgo(5))];
+  const remote = base(); remote._deleted = { "invoices:a": daysAgo(3) };
   const m = M.mergeStates(local, remote);
   assert.equal(m.invoices.length, 0);
 });

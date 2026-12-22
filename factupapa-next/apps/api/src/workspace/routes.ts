@@ -4,7 +4,7 @@ import { HttpError } from "../http/errors.js";
 import { bearerToken, readJson, requireUuid } from "../http/request.js";
 import type { RouteHandler } from "../http/router.js";
 import { json, noContent } from "../http/response.js";
-import { textValue, optionalTextValue } from "./common.js";
+import { textValue, optionalTextValue, todayIso } from "./common.js";
 import { validateEntry, type LedgerService } from "./ledger.js";
 import { validateAttachment, type NoteAttachmentsService } from "./attachments.js";
 import { validateNote, type NotesService } from "./notes.js";
@@ -88,7 +88,7 @@ export function createWorkspaceRoutes(auth: AuthApplication, services: Workspace
     // ── Pedidos ──────────────────────────────────────────────────────────────
     if (path === "/orders" && method === "GET") return json(response, 200, await orders.list(identity, url)), true;
     if (path === "/orders/delivery-day" && method === "GET") {
-      const date = url.searchParams.get("date") ?? new Date().toISOString().slice(0, 10);
+      const date = url.searchParams.get("date") ?? todayIso();
       return json(response, 200, await orders.deliveryDay(identity, date)), true;
     }
     if (path === "/orders" && method === "POST") {

@@ -101,3 +101,47 @@ export function unitLabel(unit: string): string {
     )[unit] ?? unit
   );
 }
+
+/**
+ * Número para un campo EDITABLE: coma decimal y sin puntos de miles. `formatQuantity` es solo para mostrar:
+ * en un campo, 1000 salía como «1.000» y al guardarlo se leía 1.
+ */
+export function decimalInput(value: string): string {
+  return formatQuantity(value).replace(/\./g, "");
+}
+
+/** Importe para un campo editable, con dos decimales como máximo (los cobros se guardan en céntimos). */
+export function amountInput(value: string): string {
+  return decimalInput(fixed(value, 2)?.replace(/\./g, "") ?? value);
+}
+
+/** Importe que escribe una persona («1.131,37», «1131,37» o «1131.37») como texto decimal para la API. */
+export function parseDecimalInput(value: string): string {
+  const text = value.trim().replace(/\s|€/g, "");
+  // «1.000» en un importe son mil euros, no uno (nadie escribe céntimos con tres cifras).
+  if (/^\d{1,3}(?:\.\d{3})+$/.test(text)) return text.replace(/\./g, "");
+  return text.includes(",") ? text.replace(/\./g, "").replace(",", ".") : text;
+}
+
+/**
+ * Base e IVA en céntimos que siempre suman el total mostrado (igual que el PDF): cada importe se guarda con
+ * 4 decimales y redondearlos por separado podía descuadrar un céntimo.
+ */
+export function displayTotals(
+  lines: Array<{ taxRate: string; lineSubtotal: string }>,
+  subtotal: string,
+  total: string,
+): { base: string; tax: string } {
+  const scaled = (value: string) => Math.round(Number(value) * 10_000);
+  const cents = (value: number) => Math.floor((value + 50) / 100);
+  const byRate = new Map<number, number>();
+  for (const line of lines) byRate.set(Number(line.taxRate), (byRate.get(Number(line.taxRate)) ?? 0) + scaled(line.lineSubtotal));
+  const totalCents = cents(scaled(total));
+  const exempt = [...byRate.keys()].every((rate) => rate === 0);
+  const base = exempt && byRate.size
+    ? totalCents
+    : byRate.size
+      ? [...byRate.values()].reduce((sum, value) => sum + cents(value), 0)
+      : cents(scaled(subtotal));
+  return { base: (base / 100).toFixed(2), tax: ((totalCents - base) / 100).toFixed(2) };
+}

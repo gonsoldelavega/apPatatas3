@@ -520,9 +520,9 @@ export class PortalService {
           username = `${base}${randomInt(10, 99)}`;
         }
         await client.query(
-          `insert into portal_accounts(company_id, contact_id, username, password_hash, cutoff_time)
-           values ($1, $2, $3, $4, coalesce($5::time, '18:00'))`,
-          [identity.companyId, contactId, username, passwordHash, patch.cutoffTime ?? null],
+          `insert into portal_accounts(company_id, contact_id, username, password_hash, cutoff_time, min_order, is_active)
+           values ($1, $2, $3, $4, coalesce($5::time, '18:00'), coalesce($6::numeric, 0), coalesce($7::boolean, true))`,
+          [identity.companyId, contactId, username, passwordHash, patch.cutoffTime ?? null, patch.minOrder ?? null, patch.isActive ?? null],
         );
         revealed = password;
       } else {

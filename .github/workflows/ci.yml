@@ -28,4 +28,35 @@ jobs:
         run: npm run check
 
       - name: Tests
-        run: npm test
+        # Solo las pruebas de la raíz: las de Next (TypeScript, con sus dependencias) van en su propio trabajo.
+        run: node --test test/*.test.js
+
+  # Factupapa Next (la app en uso): tipos, pruebas unitarias y compilación. Las pruebas con base de datos y
+  # navegador siguen en la auditoría del servidor antes de desplegar.
+  next:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [api, web]
+    defaults:
+      run:
+        working-directory: factupapa-next/apps/${{ matrix.app }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: factupapa-next/apps/${{ matrix.app }}/package-lock.json
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build

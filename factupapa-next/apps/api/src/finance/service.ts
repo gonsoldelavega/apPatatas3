@@ -33,6 +33,7 @@ import {
   type OcrBudgetLimits,
 } from "./ocr-budget.js";
 import type { PurchaseInput, RecurringExpenseInput } from "./validation.js";
+import { todayIso } from "../workspace/common.js";
 import { canonicalInvoiceNumber, canonicalSupplierTaxId } from "./invoice-number.js";
 const extractionScore = (x: ExtractedPurchaseFields) =>
   (x.supplierTaxId ? 4 : 0) +
@@ -1624,7 +1625,7 @@ export class FinanceService {
     if (!anchor) throw new HttpError("not_found", 404);
     return this.setStockLevel(i, {
       productId: anchor.id,
-      occurredOn: new Date().toISOString().slice(0, 10),
+      occurredOn: todayIso(),
       targetQuantity: x.kg,
       note: x.note ?? "Recuento de patata desde el inicio",
     });

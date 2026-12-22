@@ -3,7 +3,7 @@ import type { SessionIdentity } from "../auth/repository.js";
 import { recordAudit } from "../database/audit.js";
 import { withTenantTransaction } from "../database/client.js";
 import { HttpError } from "../http/errors.js";
-import { lineAmounts, sumAmounts } from "../sales/money.js";
+import { lineAmounts, multiplyDecimals, sumAmounts } from "../sales/money.js";
 import { InvoiceRepository } from "./repository.js";
 import { inferPeriodKind } from "./period-kind.js";
 import type { InvoiceCreate, InvoiceLineInput, InvoicePatch, InvoicePeriodKind } from "./types.js";
@@ -311,13 +311,17 @@ export class InvoiceService {
       )
         throw new HttpError("invalid_request", 400);
       const quantity = input.packageQuantity && unitsPerPackage
-          ? String(Number(input.packageQuantity) * Number(unitsPerPackage))
+          ? multiplyDecimals(input.packageQuantity, unitsPerPackage)
           : input.quantity,
         packageQuantity = packageKind && unitsPerPackage
           ? (input.packageQuantity ?? String(Number(quantity) / Number(unitsPerPackage)))
           : null,
         a = lineAmounts(quantity, price, rate),
-        position = input.position ?? inv.lines.length + 1;
+        // Una línea corregida conserva su sitio; las nuevas van al final (contar líneas chocaba tras borrar una).
+        position =
+          input.position ??
+          inv.lines.find((existing) => existing.id === lineId)?.position ??
+          inv.lines.reduce((max, existing) => Math.max(max, existing.position), 0) + 1;
       if (lineId) {
         const r = await c.query(
           `update invoice_lines set product_id=$3,description=$4,quantity=$5,unit=$6,unit_price=$7,tax_rate=$8,

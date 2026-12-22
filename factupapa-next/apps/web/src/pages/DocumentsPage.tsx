@@ -112,6 +112,14 @@ export function DocumentsPage() {
 
       {state.isLoading ? (
         <p className="form-hint">Cargando…</p>
+      ) : state.isError ? (
+        <section className="detail-card" role="alert">
+          <h2>No se pudo consultar Drive</h2>
+          <p className="form-hint">Comprueba la conexión y vuelve a intentarlo. Tus documentos no se han tocado.</p>
+          <Button busy={state.isFetching} onClick={() => void state.refetch()}>
+            Reintentar
+          </Button>
+        </section>
       ) : state.data?.needsPermission ? (
         <section className="detail-card">
           <h2>Falta un permiso</h2>

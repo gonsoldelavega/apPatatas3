@@ -33,7 +33,7 @@ import { EmptyState } from "../ui/EmptyState";
 import { LoadingScreen } from "../ui/LoadingScreen";
 import { Field } from "../ui/Field";
 import { SelectField } from "../ui/SelectField";
-import {
+import { amountInput, decimalInput, displayTotals, parseDecimalInput,
   annualInvoiceSeries,
   formatDocumentNumber,
   formatMoney,
@@ -120,7 +120,7 @@ export function SalesDetailPage() {
       if (!ledgerSide) throw new CollectCancelled();
       return accountsApi.addInvoicePayment(id, {
       ledgerSide,
-      amount: paymentAmount.replace(",", "."),
+      amount: parseDecimalInput(paymentAmount),
       paidAt: `${paymentDate}T12:00:00`,
       method: paymentMethod,
       reference: null,
@@ -540,7 +540,7 @@ export function SalesDetailPage() {
                   <SelectField label="Producto" value={editProductId} onChange={(e) => {
                     const product = products.data?.items.find((candidate) => candidate.id === e.target.value);
                     if (product) {
-                      setEditUnitPrice(formatQuantity(product.salePrice));
+                      setEditUnitPrice(decimalInput(product.salePrice));
                     }
                     setEditProductId(e.target.value);
                   }}>
@@ -561,8 +561,8 @@ export function SalesDetailPage() {
                 {editable && <button type="button" aria-label={`Editar ${line.description}`} onClick={() => {
                   setEditingLineId(line.id);
                   setEditProductId(line.productId ?? "");
-                  setEditQuantity(line.quantity);
-                  setEditUnitPrice(line.unitPrice);
+                  setEditQuantity(decimalInput(line.quantity));
+                  setEditUnitPrice(decimalInput(line.unitPrice));
                   setEditDeliveryDate(line.deliveryDate ?? "");
                 }}><Pencil /></button>}
                 <button
@@ -584,11 +584,11 @@ export function SalesDetailPage() {
             <>
               <div>
                 <span>Base imponible</span>
-                <strong>{formatMoney(item.subtotal)}</strong>
+                <strong>{formatMoney(displayTotals(item.lines ?? [], item.subtotal, item.total).base)}</strong>
               </div>
               <div>
                 <span>IVA</span>
-                <strong>{formatMoney(item.taxTotal)}</strong>
+                <strong>{formatMoney(displayTotals(item.lines ?? [], item.subtotal, item.total).tax)}</strong>
               </div>
             </>
           )}
@@ -613,7 +613,7 @@ export function SalesDetailPage() {
             )}
             {invoiceItem.paymentStatus !== "paid" && (
               <button className="compact-action" onClick={() => {
-                setPaymentAmount(formatQuantity(invoiceItem.balanceDue ?? invoiceItem.total));
+                setPaymentAmount(amountInput(invoiceItem.balanceDue ?? invoiceItem.total));
                 setShowPayment((value) => !value);
               }}><Banknote /> Registrar cobro</button>
             )}
@@ -630,7 +630,7 @@ export function SalesDetailPage() {
                 <option value="transfer">Transferencia</option><option value="cash">Efectivo</option>
                 <option value="card">Tarjeta</option><option value="direct_debit">Domiciliación</option><option value="other">Otra</option>
               </SelectField>
-              <Button busy={addPayment.isPending} disabled={!paymentAmount || Number(paymentAmount.replace(",","."))<=0} onClick={()=>addPayment.mutate()}>
+              <Button busy={addPayment.isPending} disabled={!paymentAmount || !(Number(parseDecimalInput(paymentAmount))>0)} onClick={()=>addPayment.mutate()}>
                 Guardar cobro
               </Button>
               {addPayment.isError && !(addPayment.error instanceof CollectCancelled) && <p role="alert">No se pudo registrar. Comprueba que el importe no supera lo pendiente.</p>}

@@ -150,7 +150,7 @@ export function StatsExplorer() {
         </div>
         <div className="stats-chart" style={{ height: 230 }}>
           <ResponsiveContainer>
-            <ComposedChart data={view.evolution} margin={{ top: 6, right: 4, left: -16, bottom: 0 }}>
+            <ComposedChart data={view.evolution} margin={{ top: 6, right: 4, left: 0, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e5e7eb" />
               <XAxis dataKey="label" tick={axis} interval="preserveStartEnd" minTickGap={18} />
               <YAxis tick={axis} width={52} tickFormatter={(v: number) => (metric === "sales" || metric === "margin" ? `${v}€` : String(v))} />
@@ -239,7 +239,7 @@ export function StatsExplorer() {
       <Card title="Ventas frente a compras por mes">
         <div className="stats-chart" style={{ height: 220 }}>
           <ResponsiveContainer>
-            <ComposedChart data={view.flow} margin={{ top: 6, right: 4, left: -16, bottom: 0 }}>
+            <ComposedChart data={view.flow} margin={{ top: 6, right: 4, left: 0, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e5e7eb" />
               <XAxis dataKey="label" tick={axis} interval="preserveStartEnd" />
               <YAxis tick={axis} width={52} tickFormatter={(v: number) => `${v}€`} />

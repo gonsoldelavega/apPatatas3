@@ -56,6 +56,8 @@ export function createDatabaseProbe(
 ): Database {
   const pool = new Pool({
     connectionString,
+    // current_date y los vencimientos se calculan con la fecha de España, no con la del servidor (UTC).
+    options: "-c timezone=Europe/Madrid",
     max: 5,
     connectionTimeoutMillis: 3_000,
     query_timeout: 3_000,

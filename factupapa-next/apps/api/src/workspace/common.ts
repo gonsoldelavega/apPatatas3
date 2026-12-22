@@ -59,7 +59,8 @@ export function actorName(identity: SessionIdentity): string {
   return name.slice(0, 120);
 }
 
-export const todayIso = (): string => new Date().toISOString().slice(0, 10);
+/** Fecha de hoy en España (en UTC, entre las 0:00 y las 2:00 salía el día anterior). */
+export const todayIso = (now: Date = new Date()): string => now.toLocaleDateString("sv-SE", { timeZone: "Europe/Madrid" });
 
 export function limitValue(url: URL, fallback: number, maximum: number): number {
   const raw = url.searchParams.get("limit");

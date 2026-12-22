@@ -1,5 +1,6 @@
 import { documentLabel } from "./document-names.js";
 import { bagDetail } from "../sales/bags.js";
+import { documentTotals } from "../sales/money.js";
 import PDFDocument from "pdfkit";
 import { BRAND_LOGO_PNG_BASE64 } from "./brand-logo.js";
 import { invoiceTypeLabel, showPeriod } from "./period-kind.js";
@@ -85,6 +86,7 @@ export async function createInvoicePdf(
       size: "A4",
       margin: 48,
       compress: true,
+      bufferPages: true,
       info: {
         Title: `Factura ${documentNumber(invoice.series, invoice.number)}`,
         Author: company.name,
@@ -164,27 +166,37 @@ export async function createInvoicePdf(
         .text(facts, 56, y + 9, { width: 483 });
       y += factsHeight + 12;
     }
-    doc.rect(48, y, 499, 25).fill("#EEEEEE");
-    doc
-      .fillColor("#111111")
-      .font("Helvetica-Bold")
-      .fontSize(8)
-      .text("CONCEPTO", 56, y + 8)
-      .text("ENTREGA", 224, y + 8)
-      .text("CANT.", 288, y + 8)
-      .text("PRECIO", 344, y + 8)
-      .text("IVA", 418, y + 8)
-      .text("TOTAL", 473, y + 8);
-    y += 34;
-    doc.fillColor("#111111").font("Helvetica");
+    const tableHeader = (top: number) => {
+      doc.rect(48, top, 499, 25).fill("#EEEEEE");
+      doc
+        .fillColor("#111111")
+        .font("Helvetica-Bold")
+        .fontSize(8)
+        .text("CONCEPTO", 56, top + 8)
+        .text("ENTREGA", 224, top + 8)
+        .text("CANT.", 288, top + 8)
+        .text("PRECIO", 344, top + 8, { width: 67, align: "right" })
+        .text("IVA", 418, top + 8, { width: 34, align: "right" })
+        .text("TOTAL", 458, top + 8, { width: 84, align: "right" });
+      doc.font("Helvetica").fontSize(9);
+      return top + 34;
+    };
+    /** Hoja nueva de la misma factura, identificada arriba. */
+    const continuationPage = () => {
+      doc.addPage();
+      doc
+        .fillColor("#111111")
+        .font("Helvetica-Bold")
+        .fontSize(9)
+        .text(`Factura ${documentNumber(invoice.series, invoice.number)} · ${invoice.contactLegalName}`, 48, 48, { width: 499, height: 12, ellipsis: true });
+      return 72;
+    };
+    y = tableHeader(y);
     for (const line of invoice.lines) {
-      if (y > 690) {
-        doc.addPage();
-        y = 60;
-      }
       const detail = options.bags ? bagDetail(line) : null;
       const label = documentLabel(line.description, line.documentName);
-      const descriptionHeight = doc.heightOfString(label, { width: 158 }) + (detail ? 11 : 0);
+      const descriptionHeight = doc.fontSize(9).heightOfString(label, { width: 158 }) + (detail ? 11 : 0);
+      if (y + Math.max(26, descriptionHeight + 4) > 740) y = tableHeader(continuationPage());
       doc
         .fontSize(9)
         .text(label, 56, y, { width: 158 })
@@ -192,12 +204,12 @@ export async function createInvoicePdf(
           width: 58,
         })
         .text(`${decimal(line.quantity, 0, 2)} ${line.unit}`, 288, y, { width: 51 })
-        .text(money(line.unitPrice), 344, y, { width: 67, align: "right" })
+        .text(`${decimal(line.unitPrice, 2, 4)} EUR`, 344, y, { width: 67, align: "right" })
         .text(`${decimal(line.taxRate, 0, 2)} %`, 418, y, {
           width: 34,
           align: "right",
         })
-        .text(money(line.lineTotal), 458, y, { width: 89, align: "right" });
+        .text(money(line.lineTotal), 458, y, { width: 84, align: "right" });
       if (detail)
         doc
           .fontSize(7.5)
@@ -211,19 +223,30 @@ export async function createInvoicePdf(
         .strokeColor("#D7D7D7")
         .stroke();
     }
-    y = Math.max(y + 20, 500);
+    const totals = documentTotals(invoice.lines, invoice.total);
+    const amountRows: Array<[string, string]> = totals.rows.length > 1
+      ? totals.rows.flatMap((row): Array<[string, string]> => [
+          [`Base al ${decimal(row.rate, 0, 2)} %`, row.base],
+          [`IVA ${decimal(row.rate, 0, 2)} %`, row.tax],
+        ])
+      : [
+          ["Base imponible", totals.base],
+          [totals.rows[0] ? `IVA ${decimal(totals.rows[0].rate, 0, 2)} %` : "IVA", totals.tax],
+        ];
+    const amountsHeight = amountRows.length * 22 + 4;
+    // Los importes y la caja del total van siempre juntos en la misma hoja.
+    if (y + 20 + amountsHeight + 38 > 750) y = continuationPage();
+    else y = Math.max(y + 20, 500 - Math.max(0, amountsHeight - 48));
+    for (const [index, [label, amount]] of amountRows.entries())
+      doc
+        .fillColor("#111111")
+        .font("Helvetica")
+        .fontSize(10)
+        .text(label, 360, y + index * 22, { width: 100 })
+        .text(money(amount), 460, y + index * 22, { width: 82, align: "right" });
+    y += amountsHeight;
     doc
-      .fontSize(10)
-      .text("Base imponible", 360, y, { width: 100 })
-      .text(money(invoice.subtotal), 460, y, { width: 87, align: "right" });
-    doc
-      .text("Impuestos", 360, y + 22, { width: 100 })
-      .text(money(invoice.taxTotal), 460, y + 22, {
-        width: 87,
-        align: "right",
-      });
-    doc
-      .rect(350, y + 48, 197, 38)
+      .rect(350, y, 197, 38)
       .lineWidth(1.2)
       .strokeColor("#111111")
       .stroke();
@@ -231,10 +254,12 @@ export async function createInvoicePdf(
       .fillColor("#111111")
       .font("Helvetica-Bold")
       .fontSize(13)
-      .text("TOTAL", 362, y + 61)
-      .text(money(invoice.total), 440, y + 61, { width: 95, align: "right" });
-    let infoY = y + 105;
+      .text("TOTAL", 362, y + 13)
+      .text(money(totals.total), 440, y + 13, { width: 102, align: "right" });
+    let infoY = y + 57;
     if (invoice.generalInformation) {
+      const infoHeight = doc.font("Helvetica").fontSize(9).heightOfString(invoice.generalInformation, { width: 499 });
+      if (infoY + infoHeight > 748) infoY = continuationPage();
       doc
         .fillColor("#111111")
         .font("Helvetica")
@@ -249,8 +274,7 @@ export async function createInvoicePdf(
           width: 499,
         }) + 24;
       if (infoY + paymentHeight > 748) {
-        doc.addPage();
-        infoY = 60;
+        infoY = continuationPage();
       }
       doc
         .fillColor("#111111")
@@ -262,16 +286,21 @@ export async function createInvoicePdf(
           width: 499,
         });
     }
-    doc
-      .fillColor("#555555")
-      .font("Helvetica")
-      .fontSize(8)
-      .text(
-        "Factura generada por FactuPapa. Conserve este documento junto con sus registros contables.",
-        48,
-        770,
-        { align: "center", width: 499 },
-      );
+    // Pie y numeración en todas las hojas, una vez conocido el total.
+    const pages = doc.bufferedPageRange().count;
+    for (let page = 0; page < pages; page += 1) {
+      doc.switchToPage(page);
+      doc
+        .fillColor("#555555")
+        .font("Helvetica")
+        .fontSize(8)
+        .text(
+          `Factura generada por FactuPapa. Conserve este documento junto con sus registros contables.${pages > 1 ? ` · Página ${page + 1} de ${pages}` : ""}`,
+          48,
+          770,
+          { align: "center", width: 499, lineBreak: false },
+        );
+    }
     doc.end();
   });
 }

@@ -191,6 +191,9 @@ export function App() {
               <Route path="contactos" element={<ContactsListPage />} />
               <Route path="productos" element={<ProductsListPage />} />
             </Route>
+            {/* Direcciones escritas a mano o guardadas: llevan a la lista, no a «Página no encontrada». */}
+            <Route path="contactos" element={<Navigate to="/catalogo/contactos" replace />} />
+            <Route path="productos" element={<Navigate to="/catalogo/productos" replace />} />
             <Route path="contactos/nuevo" element={<ContactFormPage />} />
             <Route path="contacto/:id" element={<ContactSheetPage />} />
             <Route path="productos/nuevo" element={<ProductFormPage />} />

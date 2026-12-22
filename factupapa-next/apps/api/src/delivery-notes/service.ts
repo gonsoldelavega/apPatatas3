@@ -270,6 +270,7 @@ export class DeliveryNoteService {
         action: "delivery_note.deleted",
         before,
       });
+      await this.retireLedgerIncome(client, identity, id);
       await this.repository.delete(client, id);
     });
   }
@@ -281,6 +282,14 @@ export class DeliveryNoteService {
       );
       return { series, number: r.rows[0] ? Number(r.rows[0].nextNumber) : 1 };
     });
+  }
+  /** Retira de Cuentas el ingreso que anotó este albarán (borrado lógico). */
+  private async retireLedgerIncome(client: PoolClient, identity: SessionIdentity, id: string) {
+    await client.query(
+      `update shared_ledger_entries set deleted_at=now(),deleted_by_name=$2
+       where source_delivery_note_id=$1 and deleted_at is null`,
+      [id, (identity.displayName?.trim() || identity.email.split("@")[0] || "Usuario").slice(0, 120)],
+    );
   }
   async createFromLast(identity: SessionIdentity, input: DeliveryCreate) {
     return withTenantTransaction(this.pool, identity, async (client) => {
@@ -448,11 +457,7 @@ export class DeliveryNoteService {
         }
       } else {
         await client.query(`delete from delivery_note_payments where delivery_note_id=$1`, [id]);
-        await client.query(
-          `update shared_ledger_entries set deleted_at=now(),deleted_by_name=$2
-           where source_delivery_note_id=$1 and deleted_at is null`,
-          [id, (identity.displayName?.trim() || identity.email.split("@")[0] || "Usuario").slice(0, 120)],
-        );
+        await this.retireLedgerIncome(client, identity, id);
       }
       const after = await this.repository.get(client, id);
       await recordAudit(client, {
@@ -476,6 +481,9 @@ export class DeliveryNoteService {
         `update delivery_notes set status='cancelled',cancelled_at=now() where id=$1`,
         [id],
       );
+      // Una venta cancelada deja de estar cobrada: ni sello «PAGADO» ni ingreso en Cuentas.
+      await client.query(`delete from delivery_note_payments where delivery_note_id=$1`, [id]);
+      await this.retireLedgerIncome(client, identity, id);
       const after = await this.repository.get(client, id);
       await recordAudit(client, {
         companyId: identity.companyId,

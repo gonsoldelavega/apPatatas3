@@ -109,7 +109,11 @@ phase "validación web"
 )
 
 phase "seguridad del repositorio"
-! git grep -nE 'BEGIN (RSA|OPENSSH|EC) PRIVATE KEY|AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9]{20,}' -- factupapa-next .github
+# `! orden` no detiene el script con `set -e`: con esa forma una clave encontrada no hacía fallar la auditoría.
+if git grep -nE 'BEGIN (RSA|OPENSSH|EC) PRIVATE KEY|AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9]{20,}' -- factupapa-next .github; then
+  echo "Posible clave o token en el repositorio" >&2
+  exit 1
+fi
 path_scan_scope=(-- factupapa-next .github ':!factupapa-next/scripts/audit.sh' ':!factupapa-next/scripts/sanitize-diagnostic-log.mjs' ':!factupapa-next/apps/api/test/sanitize-log.test.ts')
 ! git grep -nE '/(Users|home|root|workspace)/' "${path_scan_scope[@]}"
 ! git grep -nEi '([A-Z]:\\Users\\|C:/Users/|\\Users\\)' "${path_scan_scope[@]}"

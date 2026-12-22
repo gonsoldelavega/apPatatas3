@@ -1557,3 +1557,41 @@ test("marcar un albarán como cobrado no duplica un ingreso que ya está apuntad
     Number((await client.query(`select count(*)::int n from shared_ledger_entries where deleted_at is null and abs(amount-$1::numeric)<0.005 and entry_date=$2::date`, [full.subtotal, full.issueDate])).rows[0]!.n));
   assert.equal(rows, 1, "solo queda el apunte manual");
 });
+
+test("borrar una línea intermedia no impide editar ni añadir líneas a la factura, y se conserva el orden", async () => {
+  const draft = await invoices.create(identity, { contactId: customerId, series: "LINEAS", issueDate: "2026-07-15" });
+  for (const description of ["uno", "dos", "tres"])
+    await invoices.line(identity, draft.id, undefined, { description, quantity: "1", unit: "kg", unitPrice: "1", taxRate: "4" });
+  const [first, second] = (await invoices.get(identity, draft.id)).lines;
+  await invoices.deleteLine(identity, draft.id, second!.id);
+  await invoices.line(identity, draft.id, undefined, { description: "cuatro", quantity: "1", unit: "kg", unitPrice: "1", taxRate: "4" });
+  await invoices.line(identity, draft.id, first!.id, { description: "uno corregido", quantity: "2", unit: "kg", unitPrice: "1", taxRate: "4" });
+  assert.deepEqual((await invoices.get(identity, draft.id)).lines.map((line) => line.description), ["uno corregido", "tres", "cuatro"]);
+});
+
+test("una línea por bolsas admite envases con decimales (7 × 2,2 kg)", async () => {
+  const bagProduct = await withTenantTransaction(api.pool, identity, async (client) => (await client.query<{ id: string }>(
+    `insert into products(company_id,name,sku,unit,sale_price,tax_rate,package_kind,package_label,units_per_package)
+     values($1,'Bolsa decimal','TEST-BAG-22','kg',1.5,4,'bag','bolsas',2.2) returning id`, [identity.companyId])).rows[0]!.id);
+  const draft = await invoices.create(identity, { contactId: customerId, series: "BOLSAS", issueDate: "2026-07-15" });
+  const after = await invoices.line(identity, draft.id, undefined, { productId: bagProduct, quantity: "1", packageQuantity: "7" });
+  assert.equal(after!.lines[0]!.quantity, "15.4000");
+});
+
+test("cancelar o borrar un albarán cobrado retira su ingreso de Cuentas", async () => {
+  const active = async (concept: string) => withTenantTransaction(api.pool, identity, async (client) => (await client.query<{ n: number }>(
+    "select count(*)::int n from shared_ledger_entries where deleted_at is null and concept like $1", [concept])).rows[0]!.n);
+  for (const [series, action] of [["CANCOB", "cancel"], ["DELCOB", "delete"]] as const) {
+    const draft = await delivery.create(identity, { contactId: customerId, series, issueDate: "2025-01-15" });
+    await delivery.addLine(identity, draft!.id, { description: "Prueba", quantity: series === "CANCOB" ? "311" : "317", unit: "kg", unitPrice: "1", taxRate: "4" });
+    const note = (await delivery.issue(identity, draft!.id))!;
+    await delivery.setPaid(identity, note.id, { paid: true, side: "side_a" });
+    const amount = series === "CANCOB" ? 311 : 317;
+    const count = () => withTenantTransaction(api.pool, identity, async (client) => (await client.query<{ n: number }>(
+      "select count(*)::int n from shared_ledger_entries where deleted_at is null and amount=$1", [amount])).rows[0]!.n);
+    assert.equal(await count(), 1);
+    await delivery[action](identity, note.id);
+    assert.equal(await count(), 0, `${action} deja el ingreso huérfano`);
+  }
+  void active;
+});

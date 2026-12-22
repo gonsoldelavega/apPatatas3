@@ -1,11 +1,16 @@
+import { packagesToQuantity } from "../src/utils/packaging";
 import { describe, expect, it } from "vitest";
 import {
+  amountInput,
   annualInvoiceSeries,
+  decimalInput,
+  displayTotals,
   formatDocumentNumber,
   formatMoney,
   formatQuantity,
   formatTaxRate,
   formatUnitPrice,
+  parseDecimalInput,
 } from "../src/utils/format";
 import { csvBody, safeCsvCell } from "../src/utils/csv";
 
@@ -33,5 +38,30 @@ describe("CSV para gestoría", () => {
     expect(csvBody([["Número", "Total"], ["FAC-1", "10,40"]])).toBe(
       "Número;Total\r\nFAC-1;10,40",
     );
+  });
+});
+
+describe("campos editables de cantidades e importes", () => {
+  it("no pone puntos de miles: 1000 € no se convierten en 1 €", () => {
+    expect(amountInput("1000.0000")).toBe("1000");
+    expect(amountInput("1131.3700")).toBe("1131,37");
+    expect(decimalInput("1000.0000")).toBe("1000");
+    expect(decimalInput("1.6250")).toBe("1,625");
+  });
+  it("redondea el pendiente a céntimos para que el cobro se acepte", () => {
+    expect(amountInput("11.3125")).toBe("11,31");
+  });
+  it("entiende lo que escribe la persona con o sin miles", () => {
+    expect(Number(parseDecimalInput("1.131,37"))).toBe(1131.37);
+    expect(Number(parseDecimalInput("1131,37 €"))).toBe(1131.37);
+    expect(Number(parseDecimalInput("1131.37"))).toBe(1131.37);
+    expect(Number(parseDecimalInput("1.000"))).toBe(1000);
+  });
+  it("base + IVA suman siempre el total mostrado", () => {
+    expect(displayTotals([{ taxRate: "4", lineSubtotal: "3.6250" }], "3.6250", "3.7700")).toEqual({ base: "3.63", tax: "0.14" });
+    expect(displayTotals([], "0", "0")).toEqual({ base: "0.00", tax: "0.00" });
+  });
+  it("7 envases de 2,2 kg son 15,4 kg exactos", () => {
+    expect(packagesToQuantity("7", "2.2")).toBe("15.4");
   });
 });

@@ -16,16 +16,18 @@ import {
 import { apiClient, ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthProvider";
 import { Button } from "../ui/Button";
+import { showNotice } from "../ui/dialogs";
 import { Field } from "../ui/Field";
 import { SelectField } from "../ui/SelectField";
 import {
   annualInvoiceSeries,
+  decimalInput,
   formatDocumentNumber,
   formatMoney,
   formatQuantity,
   todayLocal,
 } from "../utils/format";
-import { bagLabel } from "../utils/packaging";
+import { bagLabel, packagesToQuantity } from "../utils/packaging";
 import { PERIOD_KIND_OPTIONS, addCalendarDays, periodFor, periodKindForContact, type PeriodKind } from "../utils/invoice-period";
 import { STANDARD_PAYMENT_DAYS } from "../utils/payment-terms";
 
@@ -219,7 +221,7 @@ export function SalesFormPage() {
       current.map((line) => {
         if (!line.productId || line.priceEdited) return line;
         const priced = effectivePrices.data.items.find((product) => product.id === line.productId);
-        return priced ? { ...line, unitPrice: formatQuantity(priced.effectivePrice) } : line;
+        return priced ? { ...line, unitPrice: decimalInput(priced.effectivePrice) } : line;
       }),
     );
   }, [effectivePrices.data]);
@@ -244,8 +246,8 @@ export function SalesFormPage() {
           return {
             ...createDraftLine(),
             productId: line.productId ?? "",
-            quantity: formatQuantity(line.quantity),
-            unitPrice: formatQuantity(priced?.effectivePrice ?? line.unitPrice),
+            quantity: decimalInput(line.quantity),
+            unitPrice: decimalInput(priced?.effectivePrice ?? line.unitPrice),
           };
         }),
       );
@@ -284,25 +286,35 @@ export function SalesFormPage() {
             notes: deliveryNotes.trim() || null,
           });
       let result = d;
-      for (const line of lines) {
-        const product = products.data?.items.find((item) => item.id === line.productId);
-        const byPackages = line.entryMode === "packages" && Boolean(product?.unitsPerPackage) && product?.packageKind !== "none";
-        const quantity = byPackages
-          ? String(Number(line.packageQuantity.replace(",", ".")) * Number(product!.unitsPerPackage))
-          : line.quantity.replace(",", ".");
-        result = invoice
-          ? await invoicesApi.addLine(d.id, {
-              productId: line.productId,
-              quantity,
-              unitPrice: line.unitPrice.replace(",", "."),
-              ...(byPackages ? { packageQuantity: line.packageQuantity.replace(",", ".") } : {}),
-              deliveryDate: line.deliveryDate || null,
-            })
-          : await deliveryNotesApi.addLine(d.id, {
-              productId: line.productId,
-              quantity,
-              unitPrice: line.unitPrice.replace(",", "."),
-            });
+      try {
+        for (const line of lines) {
+          const product = products.data?.items.find((item) => item.id === line.productId);
+          const byPackages = line.entryMode === "packages" && Boolean(product?.unitsPerPackage) && product?.packageKind !== "none";
+          const quantity = byPackages
+            ? packagesToQuantity(line.packageQuantity.replace(",", "."), product!.unitsPerPackage!)
+            : line.quantity.replace(",", ".");
+          result = invoice
+            ? await invoicesApi.addLine(d.id, {
+                productId: line.productId,
+                quantity,
+                unitPrice: line.unitPrice.replace(",", "."),
+                ...(byPackages ? { packageQuantity: line.packageQuantity.replace(",", ".") } : {}),
+                deliveryDate: line.deliveryDate || null,
+              })
+            : await deliveryNotesApi.addLine(d.id, {
+                productId: line.productId,
+                quantity,
+                unitPrice: line.unitPrice.replace(",", "."),
+              });
+        }
+      } catch (error) {
+        // El borrador ya existe pero le faltan productos (p. ej. se cortó la conexión). Reintentar aquí crearía
+        // otro o chocaría con el número ya usado: se abre el borrador para terminarlo.
+        options.target?.close();
+        localStorage.removeItem(draftKey);
+        nav(`/ventas/${invoice ? "facturas" : "albaranes"}/${d.id}`);
+        void showNotice("Se ha guardado el borrador, pero faltan productos por añadir (puede que fallara la conexión). Revísalo y complétalo antes de emitir.");
+        throw error;
       }
       if (!invoice && options.emitAndPrint) {
         try {
@@ -464,7 +476,7 @@ export function SalesFormPage() {
             const selected = products.data?.items.find((x) => x.id === line.productId),
               hasPackaging = selected?.packageKind !== "none" && Boolean(selected?.unitsPerPackage),
               quantity = line.entryMode === "packages" && hasPackaging && selected?.unitsPerPackage
-                ? String(Number(line.packageQuantity.replace(",", ".")) * Number(selected.unitsPerPackage))
+                ? packagesToQuantity(line.packageQuantity.replace(",", "."), selected.unitsPerPackage)
                 : line.quantity.replace(",", "."),
               packaging = hasPackaging && quantity && Number.isFinite(Number(quantity))
                 ? `${line.entryMode === "packages" && hasPackaging ? line.packageQuantity : formatQuantity(String(Number(quantity) / Number(selected?.unitsPerPackage)))} ${selected?.packageLabel ?? "envases"} · ${formatQuantity(quantity)} ${selected?.unit}`
@@ -484,7 +496,7 @@ export function SalesFormPage() {
                     setLines((current) => current.map((item, n) => n === index ? {
                       ...item,
                       productId,
-                      unitPrice: productId ? formatQuantity(priced?.effectivePrice ?? product?.salePrice ?? "0") : "",
+                      unitPrice: productId ? decimalInput(priced?.effectivePrice ?? product?.salePrice ?? "0") : "",
                       priceEdited: false,
                     } : item));
                   }}

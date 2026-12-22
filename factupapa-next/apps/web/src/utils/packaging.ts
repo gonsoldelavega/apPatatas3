@@ -15,3 +15,8 @@ export function bagLabel(quantity: string, unit: string) {
   const bags = `${value.bags} ${value.bags === 1 ? "bolsa" : "bolsas"} de 2,5 kg`;
   return value.remainderKg > 0 ? `${bags} + ${value.remainderKg} kg` : bags;
 }
+
+/** Cantidad total de N envases, sin restos de coma flotante (7 × 2,2 = 15,4 y no 15,400000000000002). */
+export function packagesToQuantity(packages: string, unitsPerPackage: string): string {
+  return String(Math.round(Number(packages) * Number(unitsPerPackage) * 10_000) / 10_000);
+}

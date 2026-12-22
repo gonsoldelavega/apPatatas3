@@ -1,3 +1,4 @@
+import { todayIso } from "./workspace/common.js";
 import { createServer, type Server } from "node:http";
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import { createAuthRoutes } from "./auth/routes.js";
@@ -209,7 +210,7 @@ export function createApp(dependencies: AppDependencies): Server {
             identity,
             documents: dependencies.documents,
             historyFrom: dependencies.partnerHistoryFrom ?? resolveGuardHistoryFrom(),
-            today: (dependencies.now?.() ?? new Date()).toISOString().slice(0, 10),
+            today: todayIso(dependencies.now?.()),
           });
         }
       }
