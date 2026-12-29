@@ -19,6 +19,7 @@ import {
 export function createInvoiceRoutes(
   auth: AuthApplication,
   service: InvoiceService,
+  onVoided?: (identity: { companyId: string; userId: string }, invoiceId: string) => Promise<void>,
 ): RouteHandler {
   return async ({ request, response, url }) => {
     if (
@@ -72,20 +73,17 @@ export function createInvoiceRoutes(
     const action = url.pathname.match(/^\/invoices\/([^/]+)\/(issue|cancel)$/);
     if (action && request.method === "POST") {
       const i = await auth.authenticate(bearerToken(request));
-      json(
-        response,
-        200,
-        await service[action[2] as "issue" | "cancel"](
-          i,
-          requireUuid(action[1]),
-        ),
-      );
+      const result = await service[action[2] as "issue" | "cancel"](i, requireUuid(action[1]));
+      if (action[2] === "cancel") await onVoided?.(i, requireUuid(action[1]));
+      json(response, 200, result);
       return true;
     }
     const mistaken = url.pathname.match(/^\/invoices\/([^/]+)\/delete-mistaken$/);
     if (mistaken && request.method === "POST") {
       const i = await auth.authenticate(bearerToken(request));
-      json(response, 200, await service.deleteMistaken(i, requireUuid(mistaken[1])));
+      const result = await service.deleteMistaken(i, requireUuid(mistaken[1]));
+      await onVoided?.(i, requireUuid(mistaken[1]));
+      json(response, 200, result);
       return true;
     }
     const pdf = url.pathname.match(/^\/invoices\/([^/]+)\/pdf$/);

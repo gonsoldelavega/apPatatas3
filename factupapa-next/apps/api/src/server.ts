@@ -227,7 +227,10 @@ const server = createApp({
     createAccountsRoutes(auth, accounts),
     createFinanceRoutes(auth, finance),
     createSalesPreferencesRoutes(auth, salesPreferences),
-    createInvoiceRoutes(auth, invoices),
+    createInvoiceRoutes(auth, invoices, async (identity, invoiceId) => {
+      // La factura ya está borrada o anulada: un fallo de Google no puede convertirlo en error para el usuario.
+      await googleExporter?.markVoided(identity, invoiceId).catch((error: unknown) => console.error("registry_void_failed", invoiceId, error instanceof Error ? error.message : "unknown"));
+    }),
     createDeliveryNoteRoutes(auth, deliveryNotes),
     createImportMappingRoutes(auth, importMappings),
     createImportRoutes(auth, imports),

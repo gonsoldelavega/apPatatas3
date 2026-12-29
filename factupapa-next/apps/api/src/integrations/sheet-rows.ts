@@ -29,6 +29,15 @@ export function planRowWrite(values: ReadonlyArray<ReadonlyArray<unknown>>, opti
   return Math.max(2, values.length + 1);
 }
 
+/** Columnas P:R del Registro (mes, trimestre, año) a partir de una fecha AAAA-MM-DD. */
+export function periodColumns(issueDate: string | null | undefined): [string, string, string] {
+  const match = /^([0-9]{4})-([0-9]{2})-[0-9]{2}/u.exec(issueDate ?? "");
+  const month = Number(match?.[2]);
+  const names = ["ENERO", "FEBRERO", "MARZO", "ABRIL", "MAYO", "JUNIO", "JULIO", "AGOSTO", "SEPTIEMBRE", "OCTUBRE", "NOVIEMBRE", "DICIEMBRE"];
+  if (!match || !names[month - 1]) return ["", "", ""];
+  return [`${match[2]}_${names[month - 1]}`, `T${Math.ceil(month / 3)}`, match[1]!];
+}
+
 /** Tipo de IVA efectivo de la factura (cuota entre base) como fracción: 0,04 → «4 %». */
 export function effectiveTaxRate(subtotal: unknown, taxTotal: unknown): number {
   const base = Number(subtotal);

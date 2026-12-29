@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { effectiveTaxRate, planRowWrite } from "../src/integrations/sheet-rows.js";
+import { effectiveTaxRate, periodColumns, planRowWrite } from "../src/integrations/sheet-rows.js";
 
 const header = ["Fecha", "Registro", "Tipo", "Doc", "Número"];
 
@@ -31,4 +31,10 @@ test("IVA efectivo en fracción", () => {
   assert.equal(effectiveTaxRate("120", "4.8"), 0.04);
   assert.equal(effectiveTaxRate("0", "0"), 0);
   assert.equal(effectiveTaxRate("105", "4.2"), 0.04);
+});
+
+test("mes, trimestre y año salen de la fecha de la factura", () => {
+  assert.deepEqual(periodColumns("2026-12-09"), ["12_DICIEMBRE", "T4", "2026"]);
+  assert.deepEqual(periodColumns("2027-01-02"), ["01_ENERO", "T1", "2027"]);
+  assert.deepEqual(periodColumns(null), ["", "", ""]);
 });

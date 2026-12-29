@@ -1,5 +1,5 @@
 import type { Pool } from "pg";
-import { effectiveTaxRate, planRowWrite } from "./sheet-rows.js";
+import { effectiveTaxRate, periodColumns, planRowWrite } from "./sheet-rows.js";
 import { GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { withTenantTransaction, type TenantContext } from "../database/client.js";
 import { InvoiceRepository } from "../invoices/repository.js";
@@ -142,6 +142,27 @@ export class GoogleInvoiceExporter {
     });
   }
 
+  /**
+   * Una factura borrada o anulada no puede seguir contando en el Registro ni parecer válida en Drive.
+   * No borra nada: marca su fila como ANULADA y renombra su PDF.
+   */
+  async markVoided(identity: TenantContext, invoiceId: string): Promise<void> {
+    const google = await this.gmail.googleAccess(identity);
+    const base = `https://sheets.googleapis.com/v4/spreadsheets/${this.config.spreadsheetId}`;
+    const sheet = this.config.registrySheet;
+    const read = await googleFetch<{ values?: string[][] }>(google.token, `${base}/values/${encodeURIComponent(sheet)}!A:${SHEET_LAST_COLUMN}`);
+    const index = (read.values ?? []).findIndex((row, i) => i > 0 && row[21] === invoiceId);
+    if (index < 0) return;
+    const row = read.values![index]!;
+    const line = index + 1;
+    const note = `${row[20] ?? ""} ANULADA en la app. No contabilizar.`.trim();
+    for (const [column, value] of [["N", "ANULADA"], ["U", note]] as const) {
+      const range = `${sheet}!${column}${line}`;
+      await googleFetch<Json>(google.token, `${base}/values/${encodeURIComponent(range)}?valueInputOption=RAW`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ range, majorDimension: "ROWS", values: [[value]] }) });
+    }
+    if (row[19]) await googleFetch<Json>(google.token, `https://www.googleapis.com/drive/v3/files/${row[19]}?supportsAllDrives=true`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: `ANULADA_${(row[4] ?? invoiceId).replaceAll("/", "-")}.pdf` }) });
+  }
+
   async processDue(limit = 10): Promise<number> {
     // Claim functions are security-definer and intentionally immutable. Do not
     // issue tenant-scoped updates through the pool directly: RLS requires an
@@ -269,7 +290,7 @@ export class GoogleInvoiceExporter {
     const read = await googleFetch<{ values?: string[][] }>(token, `${base}/values/${encodeURIComponent(this.config.registrySheet)}!A:Z`);
     const values = read.values ?? [];
     const rowNumber = planRowWrite(values, { idColumn: 21, id: invoice.id, numberColumn: 4, number: label });
-    const row = [invoice.issueDate, new Date().toISOString().slice(0, 10), "Venta", "Factura", label, invoice.contactLegalName, invoice.contactTaxId ?? "", invoice.lines.map((l) => l.description).join("; "), "", asNumber(invoice.subtotal), effectiveTaxRate(invoice.subtotal, invoice.taxTotal), asNumber(invoice.taxTotal), asNumber(invoice.total), invoice.paymentStatus, "", "", "", "", "", driveId, "Generado automáticamente desde FactuPapa Next", invoice.id];
+    const row = [invoice.issueDate, new Date().toISOString().slice(0, 10), "Venta", "Factura", label, invoice.contactLegalName, invoice.contactTaxId ?? "", invoice.lines.map((l) => l.description).join("; "), "", asNumber(invoice.subtotal), effectiveTaxRate(invoice.subtotal, invoice.taxTotal), asNumber(invoice.taxTotal), asNumber(invoice.total), invoice.paymentStatus, "", ...periodColumns(invoice.issueDate), "", driveId, "Generado automáticamente desde FactuPapa Next", invoice.id];
     await writeSheetRow(token, base, this.config.registrySheet, rowNumber, row);
     const lineRead = await googleFetch<{ values?: string[][] }>(token, `${base}/values/${encodeURIComponent(this.config.linesSheet)}!A:P`);
     const lineValues = lineRead.values ?? [];
