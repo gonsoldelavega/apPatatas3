@@ -18,8 +18,16 @@ export interface PaymentInput {
 const paymentProjection = `id,invoice_id "invoiceId",purchase_invoice_id "purchaseInvoiceId",
   contact_id "contactId",direction,amount::text,paid_at "paidAt",method,reference,notes,created_at "createdAt"`;
 
+export interface PaidInvoiceEmailResult {
+  status: "sent" | "failed" | "skipped";
+  email?: string;
+  reason?: string;
+}
+/** Envía la factura cobrada al cliente; nunca debe lanzar. */
+export type PaidInvoiceNotifier = (i: SessionIdentity, invoiceId: string) => Promise<PaidInvoiceEmailResult>;
+
 export class AccountsService {
-  constructor(private readonly pool: Pool) {}
+  constructor(private readonly pool: Pool, private readonly notifyPaid?: PaidInvoiceNotifier) {}
 
   async invoicePayments(i: SessionIdentity, invoiceId: string) {
     return withTenantTransaction(this.pool, i, async (c) => {
@@ -38,10 +46,12 @@ export class AccountsService {
   }
 
   async addInvoicePayment(i: SessionIdentity, invoiceId: string, input: PaymentInput) {
-    return withTenantTransaction(this.pool, i, async (c) => {
-      const invoice = (await c.query<{ contactId: string; total: string; paid: string; status: string } & QueryResultRow>(
+    let sendPaidEmail = false;
+    const payment = await withTenantTransaction(this.pool, i, async (c) => {
+      const invoice = (await c.query<{ contactId: string; total: string; paid: string; status: string; autoEmail: boolean } & QueryResultRow>(
         `select contact_id "contactId",total::text,status,
-           coalesce((select sum(amount) from payments where invoice_id=i.id),0)::text paid
+           coalesce((select sum(amount) from payments where invoice_id=i.id),0)::text paid,
+           coalesce((select auto_email_on_paid from contacts ct where ct.id=i.contact_id),false) "autoEmail"
          from invoices i where id=$1 for update`, [invoiceId])).rows[0];
       if (!invoice) throw new HttpError("not_found", 404);
       if (invoice.status !== "issued") throw new HttpError("conflict", 409);
@@ -55,8 +65,13 @@ export class AccountsService {
       await recordAudit(c,{ companyId:i.companyId,actorUserId:i.userId,entityType:"payment",
         entityId:payment.id,action:"payment.received",after:payment });
       if (input.ledgerSide) await this.recordLedgerIncome(c,i,invoiceId,payment,input.ledgerSide);
+      sendPaidEmail = invoice.autoEmail && Number(invoice.total) > 0 &&
+        Number(invoice.paid) + Number(input.amount) + 0.01 >= Number(invoice.total);
       return payment;
     });
+    // Fuera de la transacción: el cobro ya está guardado y un fallo de correo no lo deshace.
+    if (!sendPaidEmail || !this.notifyPaid) return payment;
+    return { ...payment, autoEmail: await this.notifyPaid(i, invoiceId) };
   }
 
   /**

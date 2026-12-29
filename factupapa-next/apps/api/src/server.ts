@@ -135,7 +135,10 @@ const finance = new FinanceService(
       }
     : undefined,
 );
-const accounts = new AccountsService(database.pool);
+const accounts = new AccountsService(
+  database.pool,
+  gmail ? (identity, invoiceId) => gmail.sendPaidInvoiceEmail(identity, invoiceId) : undefined,
+);
 const ordersService = new OrdersService(database.pool);
 // Avisos de pedidos nuevos del portal: Telegram si hay bot configurado (sin él, solo el aviso dentro de la app).
 const telegramToken = process.env.TELEGRAM_BOT_TOKEN?.trim();

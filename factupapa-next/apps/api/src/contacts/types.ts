@@ -19,6 +19,7 @@ export interface Contact {
   defaultInvoiceInformation: string | null;
   applyInvoiceDefaults: boolean;
   invoicePeriodMode: InvoicePeriodMode;
+  autoEmailOnPaid: boolean;
   isActive: boolean;
   createdAt: Date;
   updatedAt: Date;
@@ -39,6 +40,7 @@ export interface ContactCreate {
   defaultInvoiceInformation?: string | null;
   applyInvoiceDefaults?: boolean;
   invoicePeriodMode?: InvoicePeriodMode;
+  autoEmailOnPaid?: boolean;
 }
 
 export type ContactPatch = Partial<ContactCreate & { isActive: boolean }>;

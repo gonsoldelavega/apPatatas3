@@ -182,6 +182,10 @@ export function ContactDetailPage() {
               <dd>{item.applyInvoiceDefaults ? "Sí" : "No"}</dd>
             </div>
             <div>
+              <dt>Envía la factura por correo al cobrarla</dt>
+              <dd>{item.autoEmailOnPaid ? (item.email ? "Sí" : "Sí, pero falta su email") : "No"}</dd>
+            </div>
+            <div>
               <dt>Días hasta vencimiento</dt>
               <dd>{item.applyInvoiceDefaults ? `${item.paymentTermsDays} días` : "—"}</dd>
             </div>

@@ -34,6 +34,7 @@ let server: Server;
 let baseUrl: string;
 let tokenA: string;
 let tokenB: string;
+const paidEmailCalls: string[] = [];
 
 interface Tokens {
   accessToken: string;
@@ -170,7 +171,10 @@ before(async () => {
   );
   const products = new ProductService(apiDatabase.pool);
   const pricing = new PricingService(apiDatabase.pool);
-  const accounts = new AccountsService(apiDatabase.pool);
+  const accounts = new AccountsService(apiDatabase.pool, async (_identity, invoiceId) => {
+    paidEmailCalls.push(invoiceId);
+    return { status: "sent", email: "cliente@example.test" };
+  });
   const invoices = new InvoiceService(apiDatabase.pool);
   server = createApp({
     database: apiDatabase,
@@ -673,6 +677,44 @@ test("CRUD tenant de contactos, productos y precios específicos", async (contex
       const roundedAccountInvoice=roundedAccountInvoices.find((candidate)=>candidate.id===roundedInvoice.id);
       assert.equal(roundedAccountInvoice?.paymentStatus,"paid");
       assert.equal(roundedAccountInvoice?.balanceDue,"0");
+    },
+  );
+
+  await context.test(
+    "envío automático de la factura al cobrarla entera, solo si el cliente lo tiene activado",
+    async () => {
+      const client = await createContact(tokenA, { type: "customer", legalName: "Cliente con envío automático", taxId: "TEST-AUTO-MAIL", email: "cliente@example.test" });
+      assert.equal(client.autoEmailOnPaid, false);
+      const invoiceFor = async (series: string) => {
+        const created = await request("POST", "/invoices", { contactId: client.id, series, issueDate: "2026-07-25", dueDate: "2026-07-25", applyContactDefaults: false }, tokenA);
+        assert.equal(created.status, 201);
+        const invoice = (await created.json()) as Entity;
+        assert.equal((await request("POST", `/invoices/${invoice.id}/lines`, { productId: productA.id, quantity: "10", unitPrice: "1" }, tokenA)).status, 201);
+        assert.equal((await request("POST", `/invoices/${invoice.id}/issue`, {}, tokenA)).status, 200);
+        const detail = (await (await request("GET", `/invoices/${invoice.id}`, undefined, tokenA)).json()) as Entity;
+        return { id: invoice.id, total: Number(detail.total).toFixed(2) };
+      };
+      // Opción desactivada: se cobra y no se manda nada.
+      const off = await invoiceFor("AUTOMAIL_OFF_2026");
+      const before = paidEmailCalls.length;
+      const offPayment = await request("POST", `/invoices/${off.id}/payments`, { amount: off.total, paidAt: "2026-07-25T12:00:00Z" }, tokenA);
+      assert.equal(offPayment.status, 201);
+      assert.equal(((await offPayment.json()) as Entity).autoEmail, undefined);
+      assert.equal(paidEmailCalls.length, before);
+      // Opción activada: un cobro parcial no envía; el que completa el total, sí, una sola vez.
+      const patched = await request("PATCH", `/contacts/${client.id}`, { autoEmailOnPaid: true }, tokenA);
+      assert.equal(patched.status, 200);
+      assert.equal(((await patched.json()) as Entity).autoEmailOnPaid, true);
+      const on = await invoiceFor("AUTOMAIL_ON_2026");
+      const half = (Number(on.total) / 2).toFixed(2);
+      const partial = await request("POST", `/invoices/${on.id}/payments`, { amount: half, paidAt: "2026-07-25T12:00:00Z" }, tokenA);
+      assert.equal(partial.status, 201);
+      assert.equal(paidEmailCalls.length, before);
+      const rest = (Number(on.total) - Number(half)).toFixed(2);
+      const full = await request("POST", `/invoices/${on.id}/payments`, { amount: rest, paidAt: "2026-07-25T12:00:00Z" }, tokenA);
+      assert.equal(full.status, 201);
+      assert.deepEqual(((await full.json()) as Entity).autoEmail, { status: "sent", email: "cliente@example.test" });
+      assert.deepEqual(paidEmailCalls.slice(before), [on.id]);
     },
   );
 

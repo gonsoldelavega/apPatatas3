@@ -39,6 +39,7 @@ export const contactSchema = z.object({
   defaultInvoiceInformation: optionalText(2000),
   applyInvoiceDefaults: z.boolean(),
   invoicePeriodMode: z.enum(["manual", "weekly", "fortnightly", "monthly"]),
+  autoEmailOnPaid: z.boolean(),
 });
 
 export const productSchema = z.object({

@@ -46,6 +46,7 @@ export interface Contact {
   defaultInvoiceInformation: string | null;
   applyInvoiceDefaults: boolean;
   invoicePeriodMode: InvoicePeriodMode;
+  autoEmailOnPaid?: boolean;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
@@ -62,6 +63,7 @@ export type ContactInput = Omit<
   | "defaultInvoiceInformation"
   | "applyInvoiceDefaults"
   | "invoicePeriodMode"
+  | "autoEmailOnPaid"
 > &
   Partial<
     Pick<
@@ -71,6 +73,7 @@ export type ContactInput = Omit<
       | "defaultInvoiceInformation"
       | "applyInvoiceDefaults"
       | "invoicePeriodMode"
+      | "autoEmailOnPaid"
     >
   >;
 
@@ -442,6 +445,8 @@ export interface Payment {
   method: string | null;
   reference: string | null;
   notes: string | null;
+  /** Solo al cobrar del todo una factura de un cliente con envío automático. */
+  autoEmail?: { status: "sent" | "failed" | "skipped"; email?: string; reason?: string };
 }
 
 export interface CustomerAccount {

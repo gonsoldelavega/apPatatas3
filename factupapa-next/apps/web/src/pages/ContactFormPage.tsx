@@ -38,6 +38,7 @@ const blank: Values = {
   defaultInvoiceInformation: "",
   applyInvoiceDefaults: false,
   invoicePeriodMode: "fortnightly",
+  autoEmailOnPaid: false,
 };
 const nullable = (value?: string) => value?.trim() || null;
 
@@ -58,6 +59,7 @@ function payload(values: Values): ContactInput {
     defaultInvoiceInformation: nullable(values.defaultInvoiceInformation),
     applyInvoiceDefaults,
     invoicePeriodMode: customer ? values.invoicePeriodMode : "manual",
+    autoEmailOnPaid: customer && values.autoEmailOnPaid && Boolean(nullable(values.email)),
     address: Object.fromEntries(
       Object.entries({
         street: values.street,
@@ -122,6 +124,7 @@ export function ContactFormPage() {
       defaultInvoiceInformation: contact.data.defaultInvoiceInformation ?? "",
       applyInvoiceDefaults: contact.data.applyInvoiceDefaults,
       invoicePeriodMode: contact.data.invoicePeriodMode,
+      autoEmailOnPaid: contact.data.autoEmailOnPaid ?? false,
     });
   }, [contact.data, reset]);
   const contactType = watch("type");
@@ -226,6 +229,13 @@ export function ContactFormPage() {
             <p className="field-help">
               Los clientes nuevos se configuran como quincenales. Es solo el valor de partida: al hacer cada factura puedes elegir única, semanal, quincenal o mensual.
             </p>
+            <label className="choice-row">
+              <input type="checkbox" {...register("autoEmailOnPaid")} />
+              <span>
+                <strong>Enviar la factura por correo al marcarla como pagada</strong>
+                <small>Cuando cobres una factura entera, se le manda sola en PDF con un texto de agradecimiento. Necesita su email y Gmail conectado.</small>
+              </span>
+            </label>
             <label className="choice-row">
               <input type="checkbox" {...register("applyInvoiceDefaults")} />
               <span>

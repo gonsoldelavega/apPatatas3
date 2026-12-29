@@ -1,3 +1,4 @@
+import { paidInvoiceMessage } from "../invoices/paid-email";
 import { useIsPartner } from "../auth/roles";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -187,14 +188,14 @@ export function SalesPage() {
         accountsApi.addInvoicePayment(invoice.id, input),
       );
     },
-    onSuccess: async (_payment, invoice) => {
+    onSuccess: async (payment, invoice) => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["invoices"] }),
         queryClient.invalidateQueries({ queryKey: ["invoice", invoice.id] }),
         queryClient.invalidateQueries({ queryKey: ["finance-summary"] }),
         queryClient.invalidateQueries({ queryKey: ["dashboard-summary"] }),
       ]);
-      toast.show("Factura marcada como pagada.");
+      toast.show(paidInvoiceMessage(payment));
     },
     onError: (error) => {
       if (error instanceof CollectCancelled) return;

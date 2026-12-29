@@ -33,6 +33,7 @@ const fields = [
   "defaultInvoiceInformation",
   "applyInvoiceDefaults",
   "invoicePeriodMode",
+  "autoEmailOnPaid",
   "isActive",
 ] as const;
 
@@ -85,7 +86,8 @@ function optionalFields(body: Record<string, unknown>): ContactPatch {
       body.defaultInvoiceInformation,
       2000,
     ),
-    applyInvoiceDefaults = optionalBoolean(body.applyInvoiceDefaults);
+    applyInvoiceDefaults = optionalBoolean(body.applyInvoiceDefaults),
+    autoEmailOnPaid = optionalBoolean(body.autoEmailOnPaid);
   const periodMode =
     body.invoicePeriodMode === undefined
       ? undefined
@@ -114,6 +116,7 @@ function optionalFields(body: Record<string, unknown>): ContactPatch {
       : { defaultInvoiceInformation }),
     ...(applyInvoiceDefaults === undefined ? {} : { applyInvoiceDefaults }),
     ...(periodMode === undefined ? {} : { invoicePeriodMode: periodMode }),
+    ...(autoEmailOnPaid === undefined ? {} : { autoEmailOnPaid }),
   };
 }
 

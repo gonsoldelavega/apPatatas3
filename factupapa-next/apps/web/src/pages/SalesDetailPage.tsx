@@ -1,3 +1,4 @@
+import { paidInvoiceMessage } from "../invoices/paid-email";
 import { useIsPartner } from "../auth/roles";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -92,6 +93,7 @@ export function SalesDetailPage() {
     [printCopies, setPrintCopies] = useState(1),
     [noteIssueDate, setNoteIssueDate] = useState(todayLocal()),
     [noteNotes, setNoteNotes] = useState("");
+  const [paymentNote, setPaymentNote] = useState<string | null>(null);
   const [showPayment, setShowPayment] = useState(false),
     [paymentAmount, setPaymentAmount] = useState(""),
     [paymentDate, setPaymentDate] = useState(todayLocal()),
@@ -127,8 +129,9 @@ export function SalesDetailPage() {
       notes: null,
       });
     },
-    onSuccess: async () => {
+    onSuccess: async (payment) => {
       setShowPayment(false); setPaymentAmount("");
+      setPaymentNote(paidInvoiceMessage(payment));
       await Promise.all([
         queryClient.invalidateQueries({queryKey:[type,id]}),
         queryClient.invalidateQueries({queryKey:["invoice-payments",id]}),
@@ -636,6 +639,7 @@ export function SalesDetailPage() {
               {addPayment.isError && !(addPayment.error instanceof CollectCancelled) && <p role="alert">No se pudo registrar. Comprueba que el importe no supera lo pendiente.</p>}
             </div>
           )}
+          {paymentNote && <p className="action-feedback" role="status">{paymentNote}</p>}
           {!!payments.data?.length && (
             <div className="payment-list">
               {payments.data.map((payment)=><p key={payment.id}><span>{new Date(payment.paidAt).toLocaleDateString("es-ES")} · {payment.method ?? "Sin método"}</span><strong>{formatMoney(payment.amount)}</strong></p>)}

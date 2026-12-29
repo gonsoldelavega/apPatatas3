@@ -229,6 +229,11 @@ function senderEmail(value: string | null): string | null {
 const EMAIL_PATTERN = /^[^\s@<>",;]+@[^\s@<>",;]+\.[^\s@<>",;]+$/;
 
 /** «Nombre» <correo>, con el nombre protegido (sin saltos de línea ni comillas) y codificado si lleva acentos. */
+/** Texto cordial del correo que acompaña a la factura ya cobrada. */
+export function paidInvoiceEmailBody(customer: string, documentNumber: string, issuer: string): string {
+  return `Hola ${customer},\n\nHemos recibido tu pago, ¡muchas gracias! Te adjuntamos la factura ${documentNumber} en PDF, ya marcada como pagada, para tus archivos.\n\nSi necesitas cualquier cosa, estamos a tu disposición.\n\nUn saludo,\n${issuer}`;
+}
+
 export function formatMailAddress(name: string | null | undefined, email: string): string {
   const clean = (name ?? "").replace(/[\r\n"<>]+/g, " ").replace(/\s+/g, " ").trim();
   if (!clean) return email;
@@ -431,7 +436,7 @@ export class GmailIntegrationService {
     return payload.access_token;
   }
 
-  async sendInvoice(identity: SessionIdentity, invoiceId: string, options: { bags?: boolean } = {}): Promise<GmailSendResult> {
+  async sendInvoice(identity: SessionIdentity, invoiceId: string, options: { bags?: boolean; paid?: boolean } = {}): Promise<GmailSendResult> {
     const prepared = await withTenantTransaction(this.pool, identity, async (client) => {
       const invoice = await this.invoices.get(client, invoiceId);
       if (!invoice) throw new HttpError("not_found", 404);
@@ -471,8 +476,12 @@ export class GmailIntegrationService {
         canListSendAs: connection.scopes.includes(GMAIL_READ_SCOPE),
         companyEmail: contact?.email ?? null,
         to: recipient,
-        subject: `Factura ${documentNumber} · ${invoice.issuerLegalName}`,
-        body: `Hola ${invoice.contactLegalName},\n\nAdjuntamos la factura ${documentNumber} en PDF.\n\nUn saludo,\n${invoice.issuerLegalName}`,
+        subject: options.paid
+          ? `Factura ${documentNumber} pagada · ${invoice.issuerLegalName}`
+          : `Factura ${documentNumber} · ${invoice.issuerLegalName}`,
+        body: options.paid
+          ? paidInvoiceEmailBody(invoice.contactLegalName, documentNumber, invoice.issuerLegalName)
+          : `Hola ${invoice.contactLegalName},\n\nAdjuntamos la factura ${documentNumber} en PDF.\n\nUn saludo,\n${invoice.issuerLegalName}`,
         filename: `factura-${documentNumber}.pdf`,
         pdf,
       };
@@ -513,6 +522,53 @@ export class GmailIntegrationService {
     const payload = (await response.json()) as { id?: unknown };
     if (typeof payload.id !== "string") throw new HttpError("gmail_send_failed", 502);
     return { sent: true, email: prepared.to, messageId: payload.id, from: sender.email, fromFallback: sender.fallback, fromUnverified: sender.unverified };
+  }
+
+  /**
+   * Envío automático al cobrar del todo una factura. Deja constancia en `invoice_paid_emails` y no repite el
+   * envío si ya salió (o está saliendo). Nunca lanza: el cobro ya está registrado y un fallo de correo no debe tumbarlo.
+   */
+  async sendPaidInvoiceEmail(
+    identity: SessionIdentity,
+    invoiceId: string,
+  ): Promise<{ status: "sent" | "failed" | "skipped"; email?: string; reason?: string }> {
+    const claimed = await withTenantTransaction(this.pool, identity, async (client) => {
+      const row = (
+        await client.query<{ email: string | null }>(
+          `select c.email from invoices i join contacts c on c.id=i.contact_id where i.id=$1`,
+          [invoiceId],
+        )
+      ).rows[0];
+      const email = row?.email?.trim().toLowerCase() ?? "";
+      if (!EMAIL_PATTERN.test(email)) return { skip: "sin_correo" as const };
+      const inserted = await client.query(
+        `insert into invoice_paid_emails(invoice_id,company_id,to_email,status)
+         values($1,$2,$3,'sending')
+         on conflict (invoice_id) do update
+           set status='sending',to_email=excluded.to_email,error=null,attempted_at=now()
+           where invoice_paid_emails.status='failed'
+         returning invoice_id`,
+        [invoiceId, identity.companyId, email],
+      );
+      return inserted.rowCount ? { email } : { skip: "ya_enviada" as const };
+    });
+    if ("skip" in claimed) return { status: "skipped", reason: claimed.skip };
+    try {
+      const result = await this.sendInvoice(identity, invoiceId, { paid: true });
+      await withTenantTransaction(this.pool, identity, (client) =>
+        client.query(
+          `update invoice_paid_emails set status='sent',message_id=$2,sent_at=now(),error=null where invoice_id=$1`,
+          [invoiceId, result.messageId],
+        ),
+      );
+      return { status: "sent", email: result.email };
+    } catch (error) {
+      const code = error instanceof HttpError ? String(error.code) : "gmail_send_failed";
+      await withTenantTransaction(this.pool, identity, (client) =>
+        client.query(`update invoice_paid_emails set status='failed',error=$2 where invoice_id=$1`, [invoiceId, code.slice(0, 200)]),
+      ).catch(() => undefined);
+      return { status: "failed", email: claimed.email, reason: code };
+    }
   }
 
   /** Direcciones desde las que la cuenta conectada puede enviar; null si no se pudo consultar. */

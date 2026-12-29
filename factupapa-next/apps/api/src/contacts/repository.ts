@@ -22,6 +22,7 @@ const projection = `
   default_invoice_information as "defaultInvoiceInformation",
   apply_invoice_defaults as "applyInvoiceDefaults",
   invoice_period_mode as "invoicePeriodMode",
+  auto_email_on_paid as "autoEmailOnPaid",
   is_active as "isActive",
   created_at as "createdAt",
   updated_at as "updatedAt"`;
@@ -37,8 +38,8 @@ export class ContactRepository {
     input: ContactCreate,
   ): Promise<Contact> {
     const result = await client.query<Contact & QueryResultRow>(
-      `insert into contacts(company_id, kind, legal_name, trade_name, tax_id, email, phone, address, notes,payment_terms_days,payment_terms_text,default_invoice_information,apply_invoice_defaults,invoice_period_mode,usual_order)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
+      `insert into contacts(company_id, kind, legal_name, trade_name, tax_id, email, phone, address, notes,payment_terms_days,payment_terms_text,default_invoice_information,apply_invoice_defaults,invoice_period_mode,usual_order,auto_email_on_paid)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
        returning ${projection}`,
       [
         companyId,
@@ -56,6 +57,7 @@ export class ContactRepository {
         input.applyInvoiceDefaults ?? false,
         input.invoicePeriodMode ?? "manual",
         input.usualOrder ?? null,
+        input.autoEmailOnPaid ?? false,
       ],
     );
     return result.rows[0]!;
@@ -129,6 +131,7 @@ export class ContactRepository {
       defaultInvoiceInformation: "default_invoice_information",
       applyInvoiceDefaults: "apply_invoice_defaults",
       invoicePeriodMode: "invoice_period_mode",
+      autoEmailOnPaid: "auto_email_on_paid",
       isActive: "is_active",
     } as const;
     const entries = Object.entries(input) as [keyof ContactPatch, unknown][];
