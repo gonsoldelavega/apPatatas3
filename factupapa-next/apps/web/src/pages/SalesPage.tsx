@@ -1,3 +1,4 @@
+import { documentPdfFilename, saveBlob } from "../utils/pdf-name";
 import { paidInvoiceMessage } from "../invoices/paid-email";
 import { useIsPartner } from "../auth/roles";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -12,6 +13,7 @@ import {
   Printer,
   ScrollText,
   X,
+  Download,
 } from "lucide-react";
 import { useState } from "react";
 import { createPortal } from "react-dom";
@@ -56,20 +58,25 @@ const paymentStatuses: Record<string, string> = {
 };
 
 type SalesTab = "invoice" | "delivery";
-type InvoiceQuickAction = "whatsapp" | "print";
+type InvoiceQuickAction = "whatsapp" | "print" | "download";
 
-const invoiceFilename = (invoice: Invoice) =>
-  `${formatDocumentNumber(invoice.series, invoice.number).replace(/[^a-z0-9_-]+/gi, "_")}.pdf`;
+const invoiceFilename = (invoice: Invoice, customer?: string) =>
+  documentPdfFilename(invoice.series, invoice.number, customer || invoice.contactLegalName);
 
 async function runInvoiceQuickAction(
   invoice: Invoice,
   action: InvoiceQuickAction,
   printTarget?: Window | null,
+  customer?: string,
 ): Promise<void> {
   const blob = await invoicesApi.downloadPdf(invoice.id);
+  if (action === "download") {
+    saveBlob(blob, invoiceFilename(invoice, customer));
+    return;
+  }
   if (action === "whatsapp") {
     const title = `Factura ${formatDocumentNumber(invoice.series, invoice.number)}`;
-    const file = new File([blob], invoiceFilename(invoice), {
+    const file = new File([blob], invoiceFilename(invoice, customer), {
       type: "application/pdf",
     });
     if (navigator.canShare?.({ files: [file] })) {
@@ -79,7 +86,7 @@ async function runInvoiceQuickAction(
     const url = URL.createObjectURL(blob);
     const download = document.createElement("a");
     download.href = url;
-    download.download = invoiceFilename(invoice);
+    download.download = invoiceFilename(invoice, customer);
     download.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
     window.location.href = `https://wa.me/?text=${encodeURIComponent(`${title}. He descargado el PDF para adjuntarlo.`)}`;
@@ -98,10 +105,15 @@ async function runNoteQuickAction(
   note: DeliveryNote,
   action: InvoiceQuickAction,
   printTarget?: Window | null,
+  customer?: string,
 ): Promise<void> {
   const blob = await deliveryNotesApi.downloadPdf(note.id, { prices: true, copies: 1 });
   const title = `Albarán ${formatDocumentNumber(note.series, note.number)}`;
-  const filename = `${title.replace(/[^a-z0-9_-]+/gi, "_")}.pdf`;
+  const filename = documentPdfFilename(note.series, note.number, customer);
+  if (action === "download") {
+    saveBlob(blob, filename);
+    return;
+  }
   if (action === "whatsapp") {
     const file = new File([blob], filename, { type: "application/pdf" });
     if (navigator.canShare?.({ files: [file] })) {
@@ -142,11 +154,13 @@ export function SalesPage() {
       note,
       action,
       printTarget,
+      customer,
     }: {
       note: DeliveryNote;
       action: InvoiceQuickAction;
       printTarget?: Window | null;
-    }) => runNoteQuickAction(note, action, printTarget),
+      customer?: string;
+    }) => runNoteQuickAction(note, action, printTarget, customer),
     onError: (_error, variables) => variables.printTarget?.close(),
   });
   const noteCollect = useMutation({
@@ -164,11 +178,13 @@ export function SalesPage() {
       invoice,
       action,
       printTarget,
+      customer,
     }: {
       invoice: Invoice;
       action: InvoiceQuickAction;
       printTarget?: Window | null;
-    }) => runInvoiceQuickAction(invoice, action, printTarget),
+      customer?: string;
+    }) => runInvoiceQuickAction(invoice, action, printTarget, customer),
     onError: (_error, variables) => variables.printTarget?.close(),
   });
   const quickCollect = useMutation({
@@ -577,9 +593,18 @@ export function SalesPage() {
                         aria-label="Enviar albarán por WhatsApp"
                         title="WhatsApp"
                         disabled={noteBusy}
-                        onClick={() => noteQuickAction.mutate({ note, action: "whatsapp" })}
+                        onClick={() => noteQuickAction.mutate({ note, action: "whatsapp", customer: contactName(note.contactId) })}
                       >
                         <MessageCircle aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Descargar albarán en PDF"
+                        title="Descargar PDF"
+                        disabled={noteBusy}
+                        onClick={() => noteQuickAction.mutate({ note, action: "download", customer: contactName(note.contactId) })}
+                      >
+                        <Download aria-hidden="true" />
                       </button>
                       <button
                         type="button"
@@ -590,6 +615,7 @@ export function SalesPage() {
                           note,
                           action: "print",
                           printTarget: window.open("", "_blank"),
+                          customer: contactName(note.contactId),
                         })}
                       >
                         <Printer aria-hidden="true" />
@@ -619,9 +645,18 @@ export function SalesPage() {
                       aria-label="Enviar factura por WhatsApp"
                       title="WhatsApp"
                       disabled={actionBusy}
-                      onClick={() => quickAction.mutate({ invoice, action: "whatsapp" })}
+                      onClick={() => quickAction.mutate({ invoice, action: "whatsapp", customer: contactName(invoice.contactId) })}
                     >
                       <MessageCircle aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Descargar factura en PDF"
+                      title="Descargar PDF"
+                      disabled={actionBusy}
+                      onClick={() => quickAction.mutate({ invoice, action: "download", customer: contactName(invoice.contactId) })}
+                    >
+                      <Download aria-hidden="true" />
                     </button>
                     <button
                       type="button"
@@ -632,6 +667,7 @@ export function SalesPage() {
                         invoice,
                         action: "print",
                         printTarget: window.open("", "_blank"),
+                        customer: contactName(invoice.contactId),
                       })}
                     >
                       <Printer aria-hidden="true" />

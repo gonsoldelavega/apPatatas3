@@ -1105,6 +1105,8 @@
 .sales-list .invoice-card-actions {
   min-height: 52px;
   padding: 4px 10px 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 .sales-list .invoice-card-actions button,
 .sales-list .invoice-card-actions a {

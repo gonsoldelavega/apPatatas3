@@ -1,3 +1,4 @@
+import { documentPdfFilename, saveBlob } from "../utils/pdf-name";
 import { paidInvoiceMessage } from "../invoices/paid-email";
 import { useIsPartner } from "../auth/roles";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -14,6 +15,7 @@ import {
   XCircle,
   Trash2,
   Banknote,
+  Download,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -23,6 +25,7 @@ import {
   productsApi,
   salesPreferencesApi,
   accountsApi,
+  contactsApi,
   gmailApi,
 } from "../api/services";
 import { ApiError } from "../api/client";
@@ -106,6 +109,25 @@ export function SalesDetailPage() {
     queryKey: ["sales-preferences"],
     queryFn: salesPreferencesApi.get,
     enabled: !invoice,
+  });
+  // Nombre del cliente para el archivo descargado (en albaranes hay que buscarlo; la factura ya lo trae).
+  const noteContactId = !invoice ? (documentQuery.data as DeliveryNote | undefined)?.contactId : undefined;
+  const noteContact = useQuery({
+    queryKey: ["contact", noteContactId],
+    queryFn: () => contactsApi.get(noteContactId!),
+    enabled: Boolean(noteContactId),
+  });
+  const pdfFilename = () => {
+    const current = documentQuery.data;
+    if (!current) return "documento.pdf";
+    const customer = invoice
+      ? (current as Invoice).contactLegalName
+      : noteContact.data?.tradeName || noteContact.data?.legalName;
+    return documentPdfFilename(current.series, current.number, customer);
+  };
+  const downloadPdf = useMutation({
+    mutationFn: () => fetchPdf(),
+    onSuccess: (blob) => saveBlob(blob, pdfFilename()),
   });
   const products = useQuery({
     queryKey: ["sales-products"],
@@ -264,7 +286,7 @@ export function SalesDetailPage() {
           subject = current?.number
             ? `${kind} ${formatDocumentNumber(current.series, current.number)}`
             : kind,
-          filename = `${subject.replace(/[^a-z0-9_-]+/gi, "_")}.pdf`,
+          filename = pdfFilename(),
           f = new File([b], filename, { type: "application/pdf" });
         if (navigator.canShare?.({ files: [f] })) {
           await navigator.share({
@@ -949,6 +971,15 @@ export function SalesDetailPage() {
             </Button>
             <Button
               variant="secondary"
+              icon={<Download />}
+              busy={downloadPdf.isPending}
+              disabled={!canPrintNote}
+              onClick={() => downloadPdf.mutate()}
+            >
+              Descargar
+            </Button>
+            <Button
+              variant="secondary"
               icon={<MessageCircle />}
               busy={shareWhatsApp.isPending}
               disabled={!canPrintNote}
@@ -1049,6 +1080,15 @@ export function SalesDetailPage() {
               onClick={() => pdf.mutate(window.open("", "_blank"))}
             >
               Ver PDF
+            </Button>
+            <Button
+              variant="secondary"
+              icon={<Download />}
+              busy={downloadPdf.isPending}
+              disabled={item.status !== "issued"}
+              onClick={() => downloadPdf.mutate()}
+            >
+              Descargar
             </Button>
             {(!partner || item.status === "draft") && (
             <Button
