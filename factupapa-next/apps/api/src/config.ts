@@ -39,6 +39,8 @@ export interface AppConfig {
   ocrMonthlyAttemptLimit: number;
   ocrMonthlyBudgetMicrousd: number;
   purchaseRegistryUrl?: string;
+  /** SHA-256 (hex) de la clave de solo lectura del asistente; sin ella ese acceso está apagado. */
+  assistantReadKeySha256?: string;
   purchaseRegistryToken?: string;
   googleMasterSpreadsheetId: string;
   googleMasterSheetName: string;
@@ -333,6 +335,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       env.OCR_MONTHLY_BUDGET_USD,
     ),
     ...(purchaseRegistryUrl ? { purchaseRegistryUrl } : {}),
+    ...(/^[0-9a-f]{64}$/.test(env.ASSISTANT_READ_KEY_SHA256?.trim() ?? "") ? { assistantReadKeySha256: env.ASSISTANT_READ_KEY_SHA256!.trim() } : {}),
     ...(env.PURCHASE_REGISTRY_WEBAPP_TOKEN?.trim()
       ? { purchaseRegistryToken: env.PURCHASE_REGISTRY_WEBAPP_TOKEN.trim() }
       : {}),

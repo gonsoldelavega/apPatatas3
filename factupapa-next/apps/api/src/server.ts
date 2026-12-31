@@ -52,6 +52,7 @@ import { SalesPreferencesService } from "./sales-preferences/service.js";
 import { createSalesPreferencesRoutes } from "./sales-preferences/routes.js";
 import { FinanceService } from "./finance/service.js";
 import { createFinanceRoutes } from "./finance/routes.js";
+import { createAssistantRoutes } from "./assistant/routes.js";
 import { AccountsService } from "./accounts/service.js";
 import { createAccountsRoutes } from "./accounts/routes.js";
 import { GmailIntegrationService } from "./integrations/gmail.js";
@@ -226,6 +227,7 @@ const server = createApp({
     ...(googleExporter ? [createGoogleExportRoutes(auth, googleExporter)] : []),
     createAccountsRoutes(auth, accounts),
     createFinanceRoutes(auth, finance),
+    createAssistantRoutes({ pool: database.pool, finance, keySha256: config.assistantReadKeySha256, log }),
     createSalesPreferencesRoutes(auth, salesPreferences),
     createInvoiceRoutes(auth, invoices, async (identity, invoiceId) => {
       // La factura ya está borrada o anulada: un fallo de Google no puede convertirlo en error para el usuario.
