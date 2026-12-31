@@ -219,6 +219,8 @@ const server = createApp({
       : {}),
   },
   routes: [
+    // Primero: solo atiende /assistant/ (con su propia clave) y deja pasar todo lo demás.
+    createAssistantRoutes({ pool: database.pool, finance, keySha256: config.assistantReadKeySha256, log }),
     // Portal de pedidos (va primero: su sesión es propia): rutas del cliente (/portal/*, sesión propia) y del equipo (/portal-admin/*).
     createPortalRoutes(portal, new PortalDocumentsService(database.pool, deliveryNotes, invoices), productImages, portalStanding, portalIncidents, portalPayment),
     createPortalAdminRoutes(auth, portal, ordersService, productImages, portalIncidents, portalPayment),
@@ -227,7 +229,6 @@ const server = createApp({
     ...(googleExporter ? [createGoogleExportRoutes(auth, googleExporter)] : []),
     createAccountsRoutes(auth, accounts),
     createFinanceRoutes(auth, finance),
-    createAssistantRoutes({ pool: database.pool, finance, keySha256: config.assistantReadKeySha256, log }),
     createSalesPreferencesRoutes(auth, salesPreferences),
     createInvoiceRoutes(auth, invoices, async (identity, invoiceId) => {
       // La factura ya está borrada o anulada: un fallo de Google no puede convertirlo en error para el usuario.
