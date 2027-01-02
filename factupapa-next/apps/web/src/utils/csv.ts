@@ -1,5 +1,5 @@
 export function safeCsvCell(value: string): string {
-  const neutralized = /^[=+\-@]/.test(value) ? `'${value}` : value;
+  const neutralized = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
   return /[";\n\r]/.test(neutralized)
     ? `"${neutralized.replace(/"/g, '""')}"`
     : neutralized;
